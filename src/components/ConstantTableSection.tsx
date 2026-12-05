@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { catalog } from "../core/catalog";
 import { chartKey } from "../core/b30";
 import {
@@ -18,12 +18,14 @@ import {
   type ConstantTableFilters,
 } from "../core/constantTable";
 import { generateConstantTablePng } from "../core/constantTableExport";
+import { coverImageUrl } from "../core/coverUrls";
 import { createDownloadResource, type DownloadResource } from "../core/fileDelivery";
 import { getAvailableChartConstants, getAvailableChartLevels, getRecordsFilterOptions, resolveChartLevelSelection } from "../core/recordsView";
 import { formatScore, scoreGrade } from "../core/rating";
 import type { CatalogChart, Difficulty, SingleRating } from "../types";
 import { ImageExportDialog } from "./ImageExportDialog";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { CoverRevisionContext } from "./coverRevision";
 import "./ConstantTableSection.css";
 
 const difficultyLabels: Record<Difficulty, string> = { ULT: "黑谱", MAS: "紫谱", EXP: "红谱", ADV: "黄谱", BAS: "绿谱" };
@@ -38,6 +40,7 @@ export function ConstantTableCard({ entry, showScores, onOpenSong }: {
   onOpenSong: (chart: CatalogChart) => void;
 }) {
   const { chart, record, releaseDate } = entry;
+  const coverUrl = coverImageUrl(chart.coverUrl, useContext(CoverRevisionContext));
   const lamp = constantTableLamp(record);
   const scoreTier = constantTableScoreTier(record);
   const scoreStyle = CONSTANT_TABLE_SCORE_STYLES[scoreTier];
@@ -56,7 +59,7 @@ export function ConstantTableCard({ entry, showScores, onOpenSong }: {
     <button type="button" className="constant-table-cover" aria-label={`查看歌曲详情：${chart.title}`}
       aria-haspopup="dialog" onClick={() => onOpenSong(chart)}>
       <span className="constant-table-cover-placeholder" aria-hidden="true">NO COVER</span>
-      <img src={chart.coverUrl} alt="" crossOrigin="anonymous" loading="lazy" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
+      <img key={coverUrl} src={coverUrl} alt="" crossOrigin="anonymous" loading="lazy" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
     </button>
     {showScores && <span className="constant-table-score-panel">
       <span className="constant-table-score-tier">

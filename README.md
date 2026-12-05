@@ -47,14 +47,14 @@ pnpm start
 
 ## 工作台预览
 
-![MACHUN1 桌面工作台，展示本地数据、成绩来源和 B30 Rating 柱状分析](docs/previews/redesign-desktop.png)
+![MACHUN1 桌面工作台，展示下载封面、B30 Rating 柱状图和定数表](docs/previews/redesign-desktop.png)
 
-预览使用演示成绩。桌面以表格浏览全部成绩，手机以卡片显示分数、Rating 和达成状态。
+预览使用演示成绩和本地封面。
 
 <details>
 <summary>查看手机工作台</summary>
 
-<img src="docs/previews/redesign-mobile.png" alt="MACHUN1 手机工作台，展示 B30 导出操作和 Rating 图表" width="390">
+<img src="docs/previews/redesign-mobile.png" alt="MACHUN1 手机工作台，展示下载封面、B30 分析和定数表曲绘" width="390">
 
 </details>
 
@@ -80,6 +80,8 @@ pnpm start
 ## 本地数据
 
 首次启动会在 `.machun.local/` 创建 SQLite 数据库，已有旧版数据库会在启动时自动升级。成绩、个人别名、导出昵称和来源会话保存在该数据目录。端口和数据目录可分别通过 `MACHUN_PORT` 与 `MACHUN_DATA_DIR` 设置。
+
+点击「本地数据」中的「下载封面」，将曲库封面缓存到项目根目录的 `cover-cache/`。浏览和图片导出优先加载本地封面，缺少缓存时使用远程曲绘。再次点击可补下载缺失项。[本地封面说明](docs/usage.md#cover-cache)
 
 「本地数据」中的完整备份可用于换机和迁移旧版成绩。导入备份会替换当前成绩和个人别名，来源账号需在新环境重新绑定。[本机运行与数据恢复](docs/local.md#restore-data)
 

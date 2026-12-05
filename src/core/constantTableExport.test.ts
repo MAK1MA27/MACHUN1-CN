@@ -155,11 +155,12 @@ describe("constant table PNG", () => {
     expect(covers()).toHaveLength(constants.length);
   });
 
-  it("loads duplicate cover URLs once and counts missing images once", async () => {
-    const entries = [entry("a", "MAS", undefined, true, "https://example.com/same.png"), entry("b", "EXP", undefined, true, "https://example.com/same.png")];
+  it("loads duplicate catalog covers through the local route and counts missing images once", async () => {
+    const url = "https://otoge-db.net/chunithm/jacket/same.jpg";
+    const entries = [entry("a", "MAS", undefined, true, url), entry("b", "EXP", undefined, true, url)];
     imageMode = "error";
     const result = await generateConstantTablePng(group(entries), options());
-    expect(imageUrls).toEqual(["https://example.com/same.png"]);
+    expect(imageUrls).toEqual(["/api/covers/same.jpg"]);
     expect(result.missingCovers).toBe(1);
     expect(texts.filter(text => text.text === "NO COVER")).toHaveLength(2);
   });

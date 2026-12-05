@@ -17,6 +17,7 @@ import { scoreGrade } from "./rating";
 import { catalog } from "./catalog";
 import { getAvailableChartConstants } from "./recordsView";
 import { drawMateLogo, loadMateLogo } from "./exportBrand";
+import { coverImageUrl } from "./coverUrls";
 
 export interface ConstantTablePngOptions {
   showScores: boolean;
@@ -78,7 +79,7 @@ function loadCover(url: string, timeoutMs: number): Promise<HTMLImageElement | n
       else finish(image);
     };
     image.onerror = () => finish(null);
-    image.src = url;
+    image.src = coverImageUrl(url);
   });
 }
 

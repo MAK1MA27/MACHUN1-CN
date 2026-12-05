@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { chartKey } from "../core/b30";
 import { getChartReleaseDate } from "../core/chartReleaseDates";
+import { coverImageUrl } from "../core/coverUrls";
 import { formatScore } from "../core/rating";
 import { getChartLevel } from "../core/recordsView";
 import type { SongChartDetail } from "../core/songDetails";
 import { DIFFICULTIES, type CatalogChart, type SingleRating } from "../types";
 import { ScoreBadges } from "./ScoreBadges";
+import { CoverRevisionContext } from "./coverRevision";
 import "./SongDetailsDialog.css";
 
 export interface SongDetailsDialogProps {
@@ -19,6 +21,7 @@ export interface SongDetailsDialogProps {
 }
 
 export function SongDetailsDialog({ chart, charts, scores, aliases, personalAliases = [], onSaveAliases, onClose }: SongDetailsDialogProps) {
+  const coverUrl = coverImageUrl(chart.coverUrl, useContext(CoverRevisionContext));
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [aliasText, setAliasText] = useState(personalAliases.join("\n"));
@@ -66,7 +69,7 @@ export function SongDetailsDialog({ chart, charts, scores, aliases, personalAlia
 
       <header className="song-details-heading">
         <span className="cover-image song-details-cover" aria-hidden="true">
-          <img key={chart.coverUrl} src={chart.coverUrl} alt="" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
+          <img key={coverUrl} src={coverUrl} alt="" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
         </span>
         <div className="song-details-title-group">
           <span className="song-details-id">{chart.id}</span>

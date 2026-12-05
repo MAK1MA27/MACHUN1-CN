@@ -22,7 +22,7 @@ describe("constant table cards", () => {
     const html = card(entry);
     expect(html).toContain('class="constant-table-cover"');
     expect(html).toContain("--constant-difficulty-color:#7c3aed");
-    expect(html).toContain(`src="${chart.coverUrl}"`);
+    expect(html).toContain(`src="/api/covers/${chart.coverUrl.split("/").at(-1)}"`);
     expect(html).toContain("2026-04-23");
     expect(html).not.toContain('class="constant-table-score-panel"');
     expect(html).not.toContain("1,009,123");

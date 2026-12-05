@@ -8,7 +8,7 @@ import { calculateRating } from "./core/rating";
 import type { CatalogChart } from "./types";
 
 describe("local data toolbar", () => {
-  it("shows three ordered actions without expansion, import modes or explanatory content", () => {
+  it("shows four ordered actions without expansion, import modes or explanatory content", () => {
     const initial: WorkspaceSnapshot = {
       state: { schemaVersion: 2, scores: {}, nicknameOverrides: {} },
       revision: 0, legacyMigrated: true, exportNickname: "",
@@ -19,7 +19,7 @@ describe("local data toolbar", () => {
     expect(Boolean(toolbar)).toBe(true);
     expect(toolbar).toContain('<h2 id="account-data-title">本地数据</h2>');
     expect([...toolbar.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)].map(match => match[1]))
-      .toEqual(["导入备份", "导出备份", "清除数据"]);
+      .toEqual(["导入备份", "导出备份", "下载封面", "清除数据"]);
     expect(toolbar.indexOf("本地数据")).toBeLessThan(toolbar.indexOf("导入备份"));
     expect(html).not.toContain('退出登录');
     expect(/<(?:select|p|small|dl|aside)\b/.test(toolbar)).toBe(false);

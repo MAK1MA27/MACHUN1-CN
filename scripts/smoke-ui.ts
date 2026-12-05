@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import { CoverCache } from '../server/coverCache';
 import { loadLocalCatalog, openLocalDatabase } from '../server/db/sqlite';
 import { SqliteSourceStore } from '../server/db/sqliteSourceStore';
 import { createAppServer } from '../server/http';
@@ -15,6 +16,7 @@ import { rinProvider } from '../server/providers/rin';
 import { WorkspaceRepository } from '../server/workspace';
 import type { WorkspaceResult, WorkspaceSnapshot } from '../src/accountTypes';
 import { chartKey } from '../src/core/b30';
+import { catalogCoverFilename } from '../src/core/coverUrls';
 import { calculateRating, formatScore } from '../src/core/rating';
 import { STORAGE_KEY } from '../src/core/storage';
 import { DIFFICULTIES } from '../src/types';
@@ -35,6 +37,14 @@ const newSong = {
 } as const;
 const newUltKey = `${newSong.id}:ULT`;
 const dataDirectory = await mkdtemp(join(tmpdir(), 'machun-smoke-ui-'));
+const coverDirectory = join(dataDirectory, 'cover-cache');
+const coverFilename = catalogCoverFilename(chart.coverUrl);
+assert(coverFilename);
+const coverFile = join(coverDirectory, coverFilename);
+const coverPath = `/api/covers/${coverFilename}`;
+const coverJpeg = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYzLjI0LjEwMAD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAQABADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLAE1/f//Z', 'base64');
+const allowCoverDownload = Promise.withResolvers<void>();
+let coverFetches = 0;
 const distDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
 const legacy = { schemaVersion: 2, scores: {}, nicknameOverrides: { [chart.id]: ['测试专用别名'] } };
 let browser: Browser | undefined;
@@ -42,12 +52,18 @@ let running: Awaited<ReturnType<typeof startServer>> | undefined;
 
 async function startServer() {
   const connection = openLocalDatabase(dataDirectory);
+  const covers = new CoverCache(coverDirectory, [chart, basic], async url => {
+    assert.equal(url, chart.coverUrl);
+    coverFetches++;
+    await allowCoverDownload.promise;
+    return new Response(new Uint8Array(coverJpeg), { headers: { 'Content-Type': 'image/jpeg' } });
+  });
   const manager = new SourceManager({
     store: new SqliteSourceStore(connection.db, dataDirectory),
     providers: { munet: munetProvider, otogame: otogameProvider, rin: rinProvider },
   });
   const server = createAppServer({
-    catalog, distDirectory, workspace: new WorkspaceRepository(connection.db),
+    catalog, distDirectory, covers, workspace: new WorkspaceRepository(connection.db),
     manager: async () => manager,
   });
   try {
@@ -57,6 +73,7 @@ async function startServer() {
       server.listen(0, '127.0.0.1', resolve);
     });
   } catch (error) {
+    await covers.close();
     await manager.close();
     connection.close();
     throw error;
@@ -69,6 +86,7 @@ async function startServer() {
       try {
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       } finally {
+        await covers.close();
         try { await manager.close(); } finally { connection.close(); }
       }
     },
@@ -87,7 +105,7 @@ async function openWorkspace(page: Page, origin: string) {
   await page.goto(origin);
   await page.getByRole('heading', { name: 'MACHUN1', exact: true }).waitFor();
   const toolbar = page.getByRole('region', { name: '本地数据' });
-  assert.deepEqual(await toolbar.getByRole('button').allTextContents(), ['导入备份', '导出备份', '清除数据']);
+  assert.deepEqual(await toolbar.getByRole('button').allTextContents(), ['导入备份', '导出备份', '下载封面', '清除数据']);
   assert.equal(await page.getByRole('button', { name: '退出登录' }).count(), 0);
   assert.equal(await page.locator('[autocomplete="username"]').count(), 0);
   assert(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth));
@@ -98,6 +116,34 @@ async function workspace(page: Page): Promise<WorkspaceSnapshot> {
   const response = await page.request.get('/api/workspace');
   assert(response.ok());
   return response.json();
+}
+
+async function verifyCoverDownload(page: Page, image: Locator) {
+  const fallback = await page.request.get(coverPath, { maxRedirects: 0 });
+  assert.equal(fallback.status(), 302);
+  assert.equal(fallback.headers().location, chart.coverUrl);
+  await image.scrollIntoViewIfNeeded();
+  assert.equal(await image.evaluate(element => (element as HTMLImageElement).decode().then(() => true, () => false)), false);
+
+  await page.getByRole('button', { name: '下载封面' }).click();
+  assert(await page.getByRole('button', { name: '下载中 0/1' }).isDisabled());
+  const resumed = await page.context().newPage();
+  await resumed.goto(page.url());
+  assert(await resumed.getByRole('button', { name: '下载中 0/1' }).isDisabled());
+
+  const localResponse = page.waitForResponse(response => new URL(response.url()).pathname === coverPath && response.status() === 200);
+  allowCoverDownload.resolve();
+  await page.getByText('封面下载完成，已保存 1/1 张。').waitFor();
+  await resumed.getByText('封面下载完成，已保存 1/1 张。').waitFor();
+  await resumed.close();
+  assert.deepEqual(await readFile(coverFile), coverJpeg);
+  assert.deepEqual(await (await localResponse).body(), coverJpeg);
+  assert(await image.evaluate(async element => {
+    const cover = element as HTMLImageElement;
+    await cover.decode();
+    return cover.naturalWidth === 16;
+  }));
+  assert.equal(coverFetches, 1);
 }
 
 async function chartRow(page: Page) {
@@ -276,7 +322,10 @@ async function verifyNewSongConstantTable(page: Page) {
 
 try {
   running = await startServer();
-  browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? 'chromium' : 'chrome' });
+  browser = await chromium.launch({
+    channel: existsSync(chromium.executablePath()) ? 'chromium' : 'chrome',
+    args: ['--host-resolver-rules=MAP otoge-db.net ~NOTFOUND'],
+  });
   const clean = await browser.newPage({ baseURL: running.origin });
   const cleanStart = await openWorkspace(clean, running.origin);
   assert.equal((await workspace(clean)).legacyMigrated, false, 'an empty browser must not consume the legacy migration');
@@ -306,6 +355,7 @@ try {
   await scoreDialog.getByRole('button', { name: '保存修改' }).click();
   await row.getByText(formatScore(score), { exact: true }).waitFor();
   assert.equal((await workspace(page)).state.scores[key].score, score);
+  await verifyCoverDownload(page, row.locator('.record-cover img'));
 
   await page.getByLabel('导出昵称', { exact: true }).fill('SQLite 测试玩家');
   await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -351,6 +401,10 @@ try {
   const phone = await browser.newPage({ baseURL: running.origin, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mobile = await openWorkspace(phone, running.origin);
   assert.equal(await phone.getByLabel('导出昵称', { exact: true }).inputValue(), 'SQLite 测试玩家');
+  const cachedCover = await phone.request.get(coverPath, { maxRedirects: 0 });
+  assert.equal(cachedCover.status(), 200);
+  assert.deepEqual(await cachedCover.body(), coverJpeg);
+  assert.equal(coverFetches, 1);
   await (await chartRow(phone)).getByText(formatScore(score), { exact: true }).waitFor();
   await verifyBasicFilter(phone);
   await verifyNewSongDetails(phone);
@@ -362,7 +416,9 @@ try {
   console.log('PASS: OTO title/difficulty import of all five new charts, ULT 15.6 and 2026-11-26 in song details and the filtered constant table on desktop and mobile');
   console.log('PASS: difficulty-specific level options, stale filter reset, and level 16 in the 15+ group on desktop and mobile');
   console.log('PASS: constant-table cover opens song details by click and keyboard, preserving filters, display mode, and focus on desktop and mobile');
+  console.log('PASS: cover download progress resumes on an open page, an existing image reloads from disk, and the JPEG survives a service restart');
 } finally {
+  allowCoverDownload.resolve();
   try {
     await browser?.close();
   } finally {

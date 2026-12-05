@@ -8,6 +8,7 @@ import { SyncError } from "./provider";
 import { loadLocalCatalog, openLocalDatabase } from "./db/sqlite";
 import { WorkspaceRepository } from "./workspace";
 import type { SourceConnection, SyncResult } from "../src/syncTypes";
+import { CoverCache } from "./coverCache";
 
 const servers: Server[] = [];
 const directories: string[] = [];
@@ -105,6 +106,36 @@ describe("local HTTP boundary", () => {
     const logo = await send("/assets/mate-logo.webp");
     expect(logo).toMatchObject({ status: 200, text: "webp-test-asset" });
     expect(logo.headers["content-type"]).toBe("image/webp");
+  });
+
+  it("serves approved local covers and offers the original URL until downloaded", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "machun-http-covers-"));
+    directories.push(directory);
+    const coverUrl = "https://otoge-db.net/chunithm/jacket/jacket.jpg";
+    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
+    const covers = new CoverCache(join(directory, "cover-cache"), [{ coverUrl }], async () => new Response(jpeg));
+    const { send } = await setup({ covers });
+    try {
+      expect(await send("/api/covers/jacket.jpg")).toMatchObject({
+        status: 302, headers: { location: coverUrl, "cache-control": "no-store" },
+      });
+      expect((await send("/api/covers/other.jpg")).status).toBe(404);
+      expect((await send("/api/covers/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(403);
+      expect((await send("/api/covers/download", { method: "POST", headers: writeHeaders, body: '{"extra":true}' })).status).toBe(400);
+      expect((await send("/api/covers/download", { method: "POST", headers: writeHeaders, body: "{}" })).status).toBe(202);
+      await vi.waitFor(async () => {
+        const status = await send("/api/covers/status");
+        expect(JSON.parse(status.text)).toEqual({ state: "complete", total: 1, cached: 1, failed: 0 });
+      });
+      expect(await send("/api/covers/jacket.jpg")).toMatchObject({
+        status: 200, text: Buffer.from(jpeg).toString(), headers: {
+          "content-type": "image/jpeg", "content-length": String(jpeg.length), "x-content-type-options": "nosniff",
+        },
+      });
+      expect(await send("/api/covers/jacket.jpg", { method: "HEAD" })).toMatchObject({ status: 200, text: "" });
+    } finally {
+      await covers.close();
+    }
   });
 
   it("rejects forged hosts, cross-site origins and simple form requests", async () => {

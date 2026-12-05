@@ -13,6 +13,7 @@ import { createDownloadResource, type DownloadResource } from "./core/fileDelive
 import { ImageExportDialog } from "./components/ImageExportDialog";
 import type { WorkspaceSnapshot } from "./accountTypes";
 import { useWorkspace } from "./components/useWorkspace";
+import { useCoverDownload } from "./components/useCoverDownload";
 import { createFullBackup, downloadFullBackup } from "./core/backup";
 import { SourceSyncControls, useSourceSync } from "./components/SourceSyncControls";
 import { RecordsSection } from "./components/RecordsSection";
@@ -20,6 +21,7 @@ import { ScoreBadges } from "./components/ScoreBadges";
 import { ConstantTableSection } from "./components/ConstantTableSection";
 import { SongDetailsDialog } from "./components/SongDetailsDialog";
 import { getSongCharts } from "./core/songDetails";
+import { CoverRevisionContext } from "./components/coverRevision";
 import {
   SCORE_SOURCE_LABELS,
   type ExternalScoreSource,
@@ -133,6 +135,7 @@ function App({ initial, initialNotice }: AppProps) {
   const savedExportNickname = workspace.snapshot.exportNickname;
   const nicknameTooLong = Array.from(exportNickname.trim()).length > 32;
   const [notice, setNotice] = useState<Notice | null>(initialNotice ? { kind: "warning", text: initialNotice } : null);
+  const covers = useCoverDownload(setNotice);
   const [selectedSong, setSelectedSong] = useState<CatalogChart | null>(null);
   const selectedAliases = useMemo(() => selectedSong ? [...new Set([
     ...catalog.filter(chart => chart.id === selectedSong.id).flatMap(chart => chart.nickname),
@@ -327,7 +330,7 @@ function App({ initial, initialNotice }: AppProps) {
     } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "备份导入失败" }); }
   };
 
-  return (
+  return (<CoverRevisionContext.Provider value={covers.revision}>
     <div className="app-shell">
       <header className="site-header">
         <div className="brand-block">
@@ -359,11 +362,12 @@ function App({ initial, initialNotice }: AppProps) {
             <span className="section-index">01</span>
             <h2 id="account-data-title">本地数据</h2>
           </div>
-          <div className="account-backup-actions">
+          <div className="account-data-actions">
             <button type="button" disabled={workspace.busy} onClick={() => backupInputRef.current?.click()}>导入备份</button>
             <button type="button" onClick={() => { downloadFullBackup(createFullBackup(localState, CATALOG_VERSION)); }}>导出备份</button>
+            <button type="button" disabled={covers.disabled} onClick={() => { void covers.start(); }}>{covers.label}</button>
+            <button type="button" className="account-clear-data" disabled={workspace.busy} onClick={() => { void resetAllData(); }}>清除数据</button>
           </div>
-          <button type="button" className="account-clear-data" disabled={workspace.busy} onClick={() => { void resetAllData(); }}>清除数据</button>
           <input ref={backupInputRef} type="file" accept=".json,application/json" hidden onChange={event => { void handleBackupImport(event); }} />
         </section>
 
@@ -693,7 +697,7 @@ function App({ initial, initialNotice }: AppProps) {
         </div>
       )}
 
-    </div>
+    </div></CoverRevisionContext.Provider>
   );
 }
 

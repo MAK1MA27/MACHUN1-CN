@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { chartKey } from "../core/b30";
 import { catalog } from "../core/catalog";
+import { coverImageUrl } from "../core/coverUrls";
 import { formatScore } from "../core/rating";
 import {
   buildRecordsRows,
@@ -19,6 +20,7 @@ import { SCORE_SOURCE_LABELS } from "../core/sources";
 import { DIFFICULTIES, SCORE_SOURCES, type CatalogChart, type SingleRating } from "../types";
 import { ScoreBadges } from "./ScoreBadges";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { CoverRevisionContext } from "./coverRevision";
 import "./RecordsSection.css";
 
 export interface RecordsSectionProps {
@@ -31,6 +33,7 @@ export interface RecordsSectionProps {
 }
 
 export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, onOpenSong, disabled }: RecordsSectionProps) {
+  const coverRevision = useContext(CoverRevisionContext);
   const [filters, setFilters] = useState<RecordsFilters>({ ...EMPTY_RECORDS_FILTERS });
   const [requestedPage, setRequestedPage] = useState(1);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -202,7 +205,7 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
                 <td className="records-song-cell">
                   <div className="record-song-cell">
                     <span className="cover-image record-cover" aria-hidden="true">
-                      <img src={chart.coverUrl} alt="" crossOrigin="anonymous" loading="lazy" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
+                      <img key={coverRevision} src={coverImageUrl(chart.coverUrl, coverRevision)} alt="" crossOrigin="anonymous" loading="lazy" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
                     </span>
                     <span className="record-song-info">
                       <button

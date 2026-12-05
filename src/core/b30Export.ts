@@ -5,6 +5,7 @@ import { scoreGrade } from "./rating";
 import { CHAIN_LABELS, CLEAR_LABELS, COMBO_DESCRIPTIONS, mergeScoreAchievements } from "./scoreAchievements";
 import { downloadBlob } from "./fileDelivery";
 import { drawMateLogo, loadMateLogo } from "./exportBrand";
+import { coverImageUrl } from "./coverUrls";
 import { GAME_VERSION_ORDER } from "./recordsView";
 
 export interface B30ExportSlot extends ScoreAchievements {
@@ -311,7 +312,7 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
       window.clearTimeout(timeout);
       resolve(null);
     };
-    image.src = url;
+    image.src = coverImageUrl(url);
   });
 }
 
