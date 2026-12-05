@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import type { CatalogChart, ScoreSource, SingleRating } from "./types";
-import { B30_SIZE, chartKey, compareRatings, getB30, getB30Summary, getB30Axis } from "./core/b30";
+import { B30_SIZE, chartKey, getB30, getB30Summary, getB30Axis, type RankedScore } from "./core/b30";
 import { CATALOG_DATE, CATALOG_VERSION, catalog, catalogByKey } from "./core/catalog";
 import { createB30Export, createB30CandidatesExport, createAjB30Export, createB50Export, downloadB30Json, generateB30Png } from "./core/b30Export";
 import { createDownloadResource, type DownloadResource } from "./core/fileDelivery";
@@ -18,6 +18,8 @@ import { SourceSyncControls, useSourceSync } from "./components/SourceSyncContro
 import { RecordsSection } from "./components/RecordsSection";
 import { ScoreBadges } from "./components/ScoreBadges";
 import { ConstantTableSection } from "./components/ConstantTableSection";
+import { SongDetailsDialog } from "./components/SongDetailsDialog";
+import { getSongCharts } from "./core/songDetails";
 import {
   SCORE_SOURCE_LABELS,
   type ExternalScoreSource,
@@ -51,7 +53,7 @@ const SOURCE_HELP: Record<ExternalScoreSource, SourceHelpContent> = {
       "点击“同步成绩”；以后可以直接同步，会话失效时重新登录。",
       "也可导出 MuNET CHUNITHM 存档，再点击“选择 MuNET JSON 文件”离线导入。",
     ],
-    format: "支持 userMusicDetailList 中的 musicId、level、scoreMax；难度 2 / 3 / 4 对应 EXP / MAS / ULT。若包含 gameId，必须为 SDHD。仅匹配当前 13.0+ 曲库。",
+    format: "支持 userMusicDetailList 中的 musicId、level、scoreMax。难度 0–4 依次对应 BAS、ADV、EXP、MAS、ULT。若包含 gameId，必须为 SDHD。",
     caution: "MuNET 同步或文件导入仅在分数严格高于已有国服成绩时覆盖；同分和较低分保留国服成绩及来源。网页登录会话保存在本机后台。解绑会清除会话，已合并成绩保留。",
     documentationUrl: "https://github.com/MuNET-OSS/chunithm-data-converter",
     documentationLabel: "查看 MuNET 兼容格式参考",
@@ -97,14 +99,14 @@ const SOURCE_HELP: Record<ExternalScoreSource, SourceHelpContent> = {
       "将个人 API Token 粘贴到输入框，点击“保存 Token”，绑定成功后输入框会清空。",
       "点击“同步成绩”；以后无需再次输入 Token，只合并更高分。",
     ],
-    format: "支持 chunithm-scores.csv 的 id、level_index、score、upload_time 列，以及落雪标准 success/code/data JSON。仅保留定数 13.0 以上谱面。",
+    format: "支持 chunithm-scores.csv 的 id、level_index、score、upload_time 列，以及落雪标准 success/code/data JSON。",
     caution: "Token 由本地后台保存，不写入浏览器成绩存储或导出文件；解绑会清除本机保存的 Token。",
     documentationUrl: "https://maimai.lxns.net/docs/developer-guide",
     documentationLabel: "查看个人 API 文档",
   },
 };
 
-const difficultyLabel: Record<CatalogChart["difficulty"], string> = {
+const difficultyLabel: Record<RankedScore["difficulty"], string> = {
   EXP: "EXPERT",
   MAS: "MASTER",
   ULT: "ULTIMA",
@@ -131,6 +133,11 @@ function App({ initial, initialNotice }: AppProps) {
   const savedExportNickname = workspace.snapshot.exportNickname;
   const nicknameTooLong = Array.from(exportNickname.trim()).length > 32;
   const [notice, setNotice] = useState<Notice | null>(initialNotice ? { kind: "warning", text: initialNotice } : null);
+  const [selectedSong, setSelectedSong] = useState<CatalogChart | null>(null);
+  const selectedAliases = useMemo(() => selectedSong ? [...new Set([
+    ...catalog.filter(chart => chart.id === selectedSong.id).flatMap(chart => chart.nickname),
+    ...(localState.nicknameOverrides[selectedSong.id] ?? []),
+  ].map(alias => alias.trim()).filter(Boolean))] : [], [selectedSong, localState.nicknameOverrides]);
   const [editing, setEditing] = useState<{ key: string; title: string; difficulty: string; score: string; isNew: boolean } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const editDialogRef = useRef<HTMLDialogElement>(null);
@@ -195,8 +202,7 @@ function App({ initial, initialNotice }: AppProps) {
 
   const records = useMemo(
     () => Object.values(localState.scores)
-      .filter((record) => catalogByKey.has(chartKey(record)))
-      .sort(compareRatings),
+      .filter((record) => catalogByKey.has(chartKey(record))),
     [localState.scores],
   );
   const b30 = useMemo(() => getB30(records), [records]);
@@ -248,7 +254,7 @@ function App({ initial, initialNotice }: AppProps) {
             ? createB30CandidatesExport(records, catalogByKey, CATALOG_VERSION)
             : createB30Export(records, catalogByKey, CATALOG_VERSION);
       if (mode === "aj" && data.summary.filled === 0) {
-        setNotice({ kind: "warning", text: "暂无 AJ 或 AJC 成绩，无法生成 AJ B30 图片。" });
+        setNotice({ kind: "warning", text: "暂无定数 13.0+ 的 AJ 或 AJC 成绩。" });
         return;
       }
       const result = await generateB30Png(data, { nickname: savedExportNickname });
@@ -509,7 +515,7 @@ function App({ initial, initialNotice }: AppProps) {
                   导出 B30 + 候选20 图片
                 </button>
                 <button type="button" onClick={() => exportB30Image("aj")} disabled={exportingImage}
-                  title="仅统计 AJ / AJC 谱面，按单曲 Rating 取前 30">
+                  title="统计定数 13.0+ 的 AJ / AJC 谱面，按单曲 Rating 取前 30">
                   导出 AJ B30 图片
                 </button>
                 <button type="button" onClick={() => exportB30Image("b50")} disabled={exportingImage}
@@ -589,15 +595,25 @@ function App({ initial, initialNotice }: AppProps) {
             setEditing({ key: chartKey(chart), title: chart.title, difficulty: chart.difficulty, score: record ? String(record.score) : "", isNew: !record });
           }}
           onDelete={deleteRecord}
-          onAliases={async (id, aliases) => { await workspace.action({ type: "aliases", id, aliases }); }}
+          onOpenSong={setSelectedSong}
         />
-        <ConstantTableSection scores={localState.scores} />
+        <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} />
       </main>
 
       <footer>
         <span>UNOFFICIAL FAN TOOL</span>
         <p>曲库与曲绘 URL 参考 OTOGE DB 社区数据。本工具与 SEGA CORPORATION 无关。</p>
       </footer>
+
+      {selectedSong && <SongDetailsDialog
+        chart={selectedSong}
+        charts={getSongCharts(selectedSong.id)}
+        scores={localState.scores}
+        aliases={selectedAliases}
+        personalAliases={localState.nicknameOverrides[selectedSong.id] ?? []}
+        onSaveAliases={async (aliases) => { await workspace.action({ type: "aliases", id: selectedSong.id, aliases }); }}
+        onClose={() => setSelectedSong(null)}
+      />}
 
       {imageExport && <ImageExportDialog
         file={imageExport.file}

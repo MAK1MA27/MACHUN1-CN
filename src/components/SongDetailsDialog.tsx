@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { chartKey } from "../core/b30";
+import { getChartReleaseDate } from "../core/chartReleaseDates";
 import { formatScore } from "../core/rating";
+import { getChartLevel } from "../core/recordsView";
+import type { SongChartDetail } from "../core/songDetails";
 import { DIFFICULTIES, type CatalogChart, type SingleRating } from "../types";
 import { ScoreBadges } from "./ScoreBadges";
 import "./SongDetailsDialog.css";
 
 export interface SongDetailsDialogProps {
   chart: CatalogChart;
-  charts: readonly Pick<CatalogChart, "id" | "difficulty" | "constant">[];
+  charts: readonly SongChartDetail[];
   scores: Record<string, SingleRating>;
   aliases: readonly string[];
   personalAliases?: readonly string[];
@@ -35,22 +38,30 @@ export function SongDetailsDialog({ chart, charts, scores, aliases, personalAlia
     };
   }, []);
 
+  function closeDialog() {
+    dialogRef.current?.close();
+    onClose();
+  }
+
   return (
     <dialog
       ref={dialogRef}
       className="song-details-dialog"
       aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onCancel={(event) => { event.preventDefault(); closeDialog(); }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-          onClose();
+          closeDialog();
         }
       }}
     >
-      <button type="button" className="song-details-close" aria-label="关闭歌曲详情" onClick={onClose} autoFocus>
-        <span aria-hidden="true">×</span>
+      <button type="button" className="song-details-close" aria-label="关闭歌曲详情" onClick={closeDialog} autoFocus>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
       </button>
 
       <header className="song-details-heading">
@@ -69,17 +80,23 @@ export function SongDetailsDialog({ chart, charts, scores, aliases, personalAlia
         <div><dt>BPM</dt><dd>{chart.bpm ?? "—"}</dd></div>
       </dl>
 
-      <ul className="song-details-charts" aria-label="谱面定数与成绩">
+      <ul className="song-details-charts" aria-label="谱面等级、定数、成绩与上线日期">
         {DIFFICULTIES.map((difficulty) => {
           const songChart = charts.find((candidate) => candidate.id === chart.id && candidate.difficulty === difficulty);
           const record = scores[chartKey({ id: chart.id, difficulty })];
+          const level = songChart ? getChartLevel(songChart) : null;
+          const releaseDate = songChart ? getChartReleaseDate(songChart) : null;
           return (
             <li key={difficulty} className={`song-details-chart song-details-${difficulty.toLowerCase()}`}>
               <span className="song-details-difficulty">{difficulty}</span>
-              <span className="song-details-constant" aria-label={`${difficulty} 定数`}>{songChart ? songChart.constant.toFixed(1) : "/"}</span>
+              {level && <span className="song-details-level" aria-label={`${difficulty} 等级 ${level}`}>Lv. {level}</span>}
+              <span className="song-details-constant" aria-label={`${difficulty} 定数`}>{songChart ? songChart.constant?.toFixed(1) ?? "—" : "/"}</span>
               <span className="song-details-score" aria-label={`${difficulty} 成绩`}>
                 {record && <>{formatScore(record.score)}<ScoreBadges record={record} /></>}
               </span>
+              {songChart && <span className="song-details-release-date">
+                上线日期 {releaseDate ? <time dateTime={releaseDate}>{releaseDate}</time> : "—"}
+              </span>}
             </li>
           );
         })}

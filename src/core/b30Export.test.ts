@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
-import { createAjB30Export, createB30Export, createOtoB30Export, createB30CandidatesExport } from "./b30Export";
+import type { RankedScore } from "./b30";
+import { createAjB30Export, createB30Export, createOtoB30Export, createB30CandidatesExport, createB50Export } from "./b30Export";
 
 import { importSourceJson } from "./sources";
 import { EMPTY_STATE } from "./storage";
 import { calculateRating } from "./rating";
 
-function makeRecord(index: number): SingleRating {
+function makeRecord(index: number): RankedScore {
   return {
     id: String(index),
     title: `Song ${index}`,
@@ -20,6 +21,25 @@ function makeRecord(index: number): SingleRating {
 }
 
 describe("B30-only export", () => {
+  it("preserves the EXP/MAS/ULT 13.0+ pool across ranked exports", () => {
+    const master = { ...makeRecord(1), combo: "aj" as const };
+    const scores: SingleRating[] = [
+      { ...master, id: "2", difficulty: "EXP", constant: 12.9, rating: 13.9 },
+      { ...master, id: "3", difficulty: "ADV", constant: 13, rating: 14 },
+      { ...master, id: "4", difficulty: "BAS", constant: null, rating: null },
+      master,
+    ];
+    const charts = new Map<string, CatalogChart>(scores.map((score) => [`${score.id}:${score.difficulty}`, {
+      ...score, genre: "ORIGINAL", version: "MATE", nickname: [], coverUrl: "", bpm: null,
+      notes: { total: 0, tap: 0, hold: 0, slide: 0, air: 0, flick: 0 },
+    }]));
+    expect(createB30Export(scores, charts, "test").summary).toEqual({ filled: 1, average: master.rating / 30 });
+    expect(createAjB30Export(scores, charts, "test").summary.filled).toBe(1);
+    expect(createB30CandidatesExport(scores, charts, "test").summary.filled).toBe(1);
+    expect(createB50Export(scores, charts, "test").summary).toMatchObject({ filled: 1, average: master.rating / 50 });
+    expect(createOtoB30Export(scores, true).data.base_rating_list.map((row) => row.song_id)).toEqual([master.id]);
+  });
+
   it("exports exactly 30 ranked slots without local aliases or non-B30 scores", () => {
     const records = Array.from({ length: 35 }, (_, index) => makeRecord(index + 1));
     const charts = new Map<string, CatalogChart>(records.map((record) => [
@@ -79,8 +99,8 @@ describe("B30-only export", () => {
 
 describe("AJ B30 export", () => {
   it("includes only explicit AJ and AJC lamps while preserving score metadata", () => {
-    const aj: SingleRating = { ...makeRecord(1), combo: "aj", fullChain: "gold", source: "munet" };
-    const ajc: SingleRating = { ...makeRecord(2), combo: "ajc", fullChain: "platinum", source: "lxns" };
+    const aj: RankedScore = { ...makeRecord(1), combo: "aj", fullChain: "gold", source: "munet" };
+    const ajc: RankedScore = { ...makeRecord(2), combo: "ajc", fullChain: "platinum", source: "lxns" };
     const records: SingleRating[] = [
       { ...makeRecord(3), score: 1_010_000, rating: 19 },
       { ...makeRecord(4), score: 1_009_999, rating: 18, combo: "fc" },
@@ -116,7 +136,7 @@ describe("AJ B30 export", () => {
   });
 
   it("filters before ranking and keeps the best 30 AJ charts without mutating inputs", () => {
-    const eligible: SingleRating[] = Array.from({ length: 35 }, (_, index) => ({ ...makeRecord(index + 1), combo: "aj" }));
+    const eligible: RankedScore[] = Array.from({ length: 35 }, (_, index) => ({ ...makeRecord(index + 1), combo: "aj" }));
     const ineligible = Array.from({ length: 35 }, (_, index) => ({ ...makeRecord(index + 100), rating: 25 }));
     const records = Object.freeze([...ineligible, ...eligible].reverse().map((record) => Object.freeze(record)));
     const before = JSON.stringify(records);
@@ -139,7 +159,7 @@ describe("AJ B30 export", () => {
   });
 
   it("pads partial and empty AJ lists to 30 slots with a fixed average divisor", () => {
-    const record: SingleRating = { ...makeRecord(1), combo: "aj" };
+    const record: RankedScore = { ...makeRecord(1), combo: "aj" };
     const partial = createAjB30Export([record, makeRecord(2)], new Map(), "test");
     expect(partial.b30).toHaveLength(30);
     expect(partial.summary).toEqual({ filled: 1, average: record.rating / 30 });

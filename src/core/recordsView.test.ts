@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { SCORE_SOURCES, type CatalogChart, type Difficulty, type SingleRating } from "../types";
+import { DIFFICULTIES, SCORE_SOURCES, type CatalogChart, type SingleRating } from "../types";
 import { chartKey } from "./b30";
 import {
   buildRecordsRows,
-  clearUnavailableRecordConstant,
   cycleRecordsSort,
   EMPTY_RECORDS_FILTERS,
   getAvailableChartConstants,
+  getAvailableChartLevels,
   getRecordsFilterOptions,
   getChartLevel,
   paginateRecords,
+  reconcileRecordsChartFilters,
   type RecordsFilters,
   type RecordsSort,
 } from "./recordsView";
@@ -24,7 +25,7 @@ function chart(id: string, overrides: Partial<CatalogChart> = {}): CatalogChart 
   };
 }
 
-function score(chart: CatalogChart, rating: number, overrides: Partial<SingleRating> = {}): SingleRating {
+function score(chart: CatalogChart, rating: number | null, overrides: Partial<SingleRating> = {}): SingleRating {
   return {
     id: chart.id, title: chart.title, difficulty: chart.difficulty,
     constant: chart.constant, rating, score: 1_000_000,
@@ -111,8 +112,8 @@ describe("record browsing", () => {
     const selectedUlt: RecordsFilters = { ...EMPTY_RECORDS_FILTERS, difficulty: "ULT", constant: "15.8", query: "no match", source: "rin" };
     expect(getAvailableChartConstants(charts, selectedUlt)).toEqual(["15.5", "15.6", "15.8", "16.0"]);
     const filters: RecordsFilters = { ...EMPTY_RECORDS_FILTERS, difficulty: "ULT", level: "15+", genre: "ORIGINAL", version: "NEW", constant: "15.9" };
-    expect(getAvailableChartConstants(charts, filters)).toEqual(["15.8"]);
-    expect(getAvailableChartConstants(charts, { ...filters, constant: "15.8" } as RecordsFilters)).toEqual(["15.8"]);
+    expect(getAvailableChartConstants(charts, filters)).toEqual(["15.8", "16.0"]);
+    expect(getAvailableChartConstants(charts, { ...filters, constant: "15.8" } as RecordsFilters)).toEqual(["15.8", "16.0"]);
     expect(getAvailableChartConstants(charts, { ...filters, difficulty: "EXP" })).toEqual([]);
     expect(getAvailableChartConstants(charts, { ...filters, difficulty: "MAS" })).toEqual(["15.7"]);
   });
@@ -120,14 +121,14 @@ describe("record browsing", () => {
   it("clears an unavailable constant after any catalog condition changes and preserves valid selections and other filters", () => {
     const charts = [chart("mas", { constant: 15.7 }), chart("exp", { difficulty: "EXP", constant: 14.9 })];
     const filters: RecordsFilters = { ...EMPTY_RECORDS_FILTERS, constant: "15.7", query: "alias", source: "rin", includeUnplayed: true, sort: "score-ascending" };
-    expect(clearUnavailableRecordConstant(charts, filters)).toBe(filters);
-    expect(clearUnavailableRecordConstant(charts, { ...filters, difficulty: "EXP" })).toEqual({ ...filters, difficulty: "EXP", constant: "" });
-    for (const extra of [{ level: "14+" }, { genre: "VARIETY" }, { version: "AIR" }]) {
-      expect(clearUnavailableRecordConstant(charts, { ...filters, ...extra })).toEqual({ ...filters, ...extra, constant: "" });
+    expect(reconcileRecordsChartFilters(charts, filters)).toBe(filters);
+    expect(reconcileRecordsChartFilters(charts, { ...filters, difficulty: "EXP" })).toEqual({ ...filters, difficulty: "EXP", constant: "" });
+    for (const extra of [{ genre: "VARIETY" }, { version: "AIR" }]) {
+      expect(reconcileRecordsChartFilters(charts, { ...filters, ...extra })).toEqual({ ...filters, ...extra, constant: "" });
     }
-    const cleared = clearUnavailableRecordConstant(charts, { ...filters, difficulty: "EXP" });
-    expect(clearUnavailableRecordConstant(charts, { ...cleared, difficulty: "" }).constant).toBe("");
-    expect(clearUnavailableRecordConstant(charts, { ...filters, constant: "15.9" }).constant).toBe("");
+    const cleared = reconcileRecordsChartFilters(charts, { ...filters, difficulty: "EXP" });
+    expect(reconcileRecordsChartFilters(charts, { ...cleared, difficulty: "" }).constant).toBe("");
+    expect(reconcileRecordsChartFilters(charts, { ...filters, constant: "15.9" }).constant).toBe("");
     expect(filters.constant).toBe("15.7");
   });
 
@@ -161,12 +162,27 @@ describe("record browsing", () => {
   it("groups each integer level separately from its plus level at the x.5 boundary", () => {
     const constants = [13, 13.1, 13.4, 13.5, 13.7, 13.9, 14, 14.4, 14.5, 14.9, 15, 15.9, 16];
     const charts = constants.map((constant) => chart(String(constant), { constant }));
-    expect(constants.map(getChartLevel)).toEqual(["13", "13", "13", "13+", "13+", "13+", "14", "14", "14+", "14+", "15", "15+", "16"]);
+    expect(charts.map(getChartLevel)).toEqual(["13", "13", "13", "13+", "13+", "13+", "14", "14", "14+", "14+", "15", "15+", "16"]);
     expect(rows(charts, [], { level: "13", includeUnplayed: true }).map((row) => row.chart.constant))
       .toEqual([13.4, 13.1, 13]);
     expect(rows(charts, [], { level: "13+", includeUnplayed: true }).map((row) => row.chart.constant))
       .toEqual([13.9, 13.7, 13.5]);
-    expect(getRecordsFilterOptions([...charts].reverse()).levels).toEqual(["13", "13+", "14", "14+", "15", "15+", "16"]);
+    expect(getRecordsFilterOptions([...charts].reverse()).levels).toEqual(["13", "13+", "14", "14+", "15", "15+"]);
+    expect(rows(charts, [], { level: "15+", includeUnplayed: true }).map((row) => row.chart.constant)).toEqual([16, 15.9]);
+  });
+
+  it("limits level choices to the active difficulty and drops stale selections in order", () => {
+    const charts = [
+      chart("basic", { difficulty: "BAS", level: "4", constant: null }),
+      chart("master", { difficulty: "MAS", level: "15+", constant: 15.5 }),
+      chart("ultima", { difficulty: "ULT", level: "16", constant: 16 }),
+    ];
+    expect(getAvailableChartLevels(charts, "BAS")).toEqual(["4"]);
+    expect(getAvailableChartLevels(charts, "ULT")).toEqual(["15+"]);
+    const selected: RecordsFilters = { ...EMPTY_RECORDS_FILTERS, difficulty: "ULT", level: "16", constant: "16.0" };
+    expect(reconcileRecordsChartFilters(charts, selected)).toMatchObject({ level: "15+", constant: "16.0" });
+    expect(reconcileRecordsChartFilters(charts, { ...selected, difficulty: "MAS" })).toMatchObject({ level: "15+", constant: "" });
+    expect(reconcileRecordsChartFilters(charts, { ...selected, difficulty: "BAS" })).toMatchObject({ level: "", constant: "" });
   });
 
   it("combines display level with precise constant, difficulty, metadata, source and search", () => {
@@ -205,12 +221,27 @@ describe("record browsing", () => {
   });
 
   it("treats each difficulty of a song as an independent played or unplayed chart", () => {
-    const charts = (["EXP", "MAS", "ULT"] as Difficulty[]).map((difficulty) => chart("song", { difficulty }));
-    const records = [score(charts[1], 17)];
+    const charts = DIFFICULTIES.map((difficulty) => chart("song", { difficulty }));
+    const records = [score(charts.find(item => item.difficulty === "MAS")!, 17)];
     expect(rows(charts, records).map((row) => row.chart.difficulty)).toEqual(["MAS"]);
     const all = rows(charts, records, { includeUnplayed: true });
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(5);
     expect(all.filter((row) => row.record !== undefined).map((row) => row.chart.difficulty)).toEqual(["MAS"]);
+  });
+
+  it("filters unknown-constant scores by their official level without treating them as a known constant or zero Rating", () => {
+    const basic = chart("basic", { difficulty: "BAS", level: "4", constant: null });
+    const advanced = chart("advanced", { difficulty: "ADV", level: "7", constant: 7.5 });
+    const charts = [basic, advanced];
+    const records = [score(basic, null, { score: 1_010_000 }), score(advanced, 0, { score: 0 })];
+    expect(getRecordsFilterOptions(charts)).toMatchObject({ levels: ["4", "7"], constants: ["7.5"] });
+    expect(getAvailableChartConstants(charts, { ...EMPTY_RECORDS_FILTERS, difficulty: "BAS", level: "4" })).toEqual([]);
+    expect(getAvailableChartConstants(charts, { ...EMPTY_RECORDS_FILTERS, difficulty: "ADV", level: "7" })).toEqual(["7.5"]);
+    expect(rows(charts, records, { difficulty: "BAS", level: "4", query: "basic" }).map(row => row.record?.score)).toEqual([1_010_000]);
+    expect(rows(charts, records, { level: "4", constant: "0.0" })).toEqual([]);
+    expect(rows(charts, records, { sort: "rating-ascending" }).map(row => row.chart.id)).toEqual(["advanced", "basic"]);
+    expect(rows(charts, records, { sort: "rating-descending" }).map(row => row.chart.id)).toEqual(["advanced", "basic"]);
+    expect(rows(charts, records, { sort: "score-descending" }).map(row => row.chart.id)).toEqual(["basic", "advanced"]);
   });
 
   it("provides unique catalog metadata and numeric constant options in 0.1 steps", () => {

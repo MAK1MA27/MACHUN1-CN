@@ -1,11 +1,13 @@
-import type {
-  CatalogChart,
-  Difficulty,
-  LocalState,
-  ScoreSource,
-  SingleRating,
+import {
+  DIFFICULTIES,
+  isDifficulty,
+  type CatalogChart,
+  type Difficulty,
+  type LocalState,
+  type ScoreSource,
+  type SingleRating,
 } from "../types";
-import { calculateRating } from "./rating";
+import { calculateChartRating } from "./rating";
 import { upsertHighScore } from "./storage";
 import { mergeScoreAchievements, readScoreAchievements } from "./scoreAchievements";
 
@@ -85,15 +87,20 @@ function createTitleIndex(charts: Map<string, CatalogChart>): Map<string, Catalo
 }
 
 function parseDifficulty(value: unknown): Difficulty | null {
-  if (typeof value === "number" && Number.isInteger(value)) {
-    return value === 2 ? "EXP" : value === 3 ? "MAS" : value === 4 ? "ULT" : null;
-  }
+  if (typeof value === "number") return DIFFICULTIES[value] ?? null;
   if (typeof value !== "string") return null;
   const normalized = value.normalize("NFKC").trim().toUpperCase();
-  if (normalized === "2" || normalized === "EXP" || normalized === "EXPERT") return "EXP";
-  if (normalized === "3" || normalized === "MAS" || normalized === "MASTER") return "MAS";
-  if (normalized === "4" || normalized === "ULT" || normalized === "ULTIMA") return "ULT";
-  return null;
+  if (isDifficulty(normalized)) return normalized;
+  if (/^[0-4]$/.test(normalized)) return DIFFICULTIES[Number(normalized)];
+  switch (normalized) {
+    case "BASIC": return "BAS";
+    case "ADVANCE":
+    case "ADVANCED": return "ADV";
+    case "EXPERT": return "EXP";
+    case "MASTER": return "MAS";
+    case "ULTIMA": return "ULT";
+    default: return null;
+  }
 }
 
 function parseScore(value: unknown): number | null {
@@ -197,7 +204,7 @@ export function importSourcePayload(
       difficulty: chart.difficulty,
       constant: chart.constant,
       score,
-      rating: calculateRating(score, chart.constant),
+      rating: calculateChartRating(score, chart.constant),
       updatedAt: parseUpdatedAt(candidate, now),
       source,
       ...readScoreAchievements(candidate, score),

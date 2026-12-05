@@ -1,21 +1,24 @@
 import type { CatalogChart, Difficulty, SingleRating } from "../types";
 import { chartKey } from "./b30";
-import { getAvailableChartConstants, getChartLevel } from "./recordsView";
+import { getAvailableChartConstants, matchesChartFilters } from "./recordsView";
 import { getChartReleaseDate } from "./chartReleaseDates";
 
 export const MAX_CONSTANT_TABLE_SELECTION = 5;
+export const CONSTANT_TABLE_DIFFICULTY_ORDER = ["ULT", "MAS", "EXP", "ADV", "BAS"] as const;
 export const CONSTANT_TABLE_DIFFICULTY_COLORS: Record<Difficulty, string> = {
-  ULT: "#18181b", MAS: "#7c3aed", EXP: "#e11d48",
+  ULT: "#18181b", MAS: "#7c3aed", EXP: "#e11d48", ADV: "#d97706", BAS: "#15803d",
 };
 export const CONSTANT_TABLE_FC_COLOR = "#d1fae5";
-export const CONSTANT_TABLE_AJ_COLORS = ["#fbcfe8", "#fef08a", "#bbf7d0", "#bae6fd", "#ddd6fe"] as const;
-export const CONSTANT_TABLE_AJC_COLORS = ["#f472b6", "#fbbf24", "#34d399", "#38bdf8", "#a78bfa"] as const;
+export const CONSTANT_TABLE_SSS_COLORS = ["#fbcfe8", "#fef08a", "#bbf7d0", "#bae6fd", "#ddd6fe"] as const;
+export const CONSTANT_TABLE_AJ_COLORS = ["#f472b6", "#fbbf24", "#34d399", "#38bdf8", "#a78bfa"] as const;
+export const CONSTANT_TABLE_AJC_COLORS = CONSTANT_TABLE_AJ_COLORS;
 
-export type ConstantTableScoreTier = "unplayed" | "below_s" | "s" | "ss" | "ss_plus" | "sss" | "sss_plus";
+export type ConstantTableScoreTier = "unplayed" | "below_s" | "s" | "ss" | "ss_plus" | "sss" | "sss_plus" | "max";
 
 export interface ConstantTableColorStyle {
   background: string;
   gradient?: readonly string[];
+  sparkles?: boolean;
   text: string;
 }
 
@@ -25,12 +28,14 @@ export const CONSTANT_TABLE_SCORE_STYLES: Record<ConstantTableScoreTier, Constan
   s: { background: "#f3e8ff", text: "#6d28d9" },
   ss: { background: "#e0e7ff", text: "#3730a3" },
   ss_plus: { background: "#e0f2fe", text: "#0369a1" },
-  sss: { background: "#fef08a", gradient: CONSTANT_TABLE_AJ_COLORS, text: "#1e293b" },
-  sss_plus: { background: "#fbbf24", gradient: CONSTANT_TABLE_AJC_COLORS, text: "#0f172a" },
+  sss: { background: "#fef08a", gradient: CONSTANT_TABLE_SSS_COLORS, text: "#1e293b" },
+  sss_plus: { background: "#fbbf24", gradient: CONSTANT_TABLE_AJ_COLORS, text: "#0f172a" },
+  max: { background: "#fbbf24", gradient: CONSTANT_TABLE_AJC_COLORS, sparkles: true, text: "#0f172a" },
 };
 
 export function constantTableScoreTier(record: SingleRating | undefined): ConstantTableScoreTier {
   if (!record) return "unplayed";
+  if (record.score >= 1_010_000) return "max";
   if (record.score >= 1_009_000) return "sss_plus";
   if (record.score >= 1_007_500) return "sss";
   if (record.score >= 1_005_000) return "ss_plus";
@@ -45,10 +50,11 @@ export interface ConstantTableFilters {
   constants: string[];
   genre: string;
   version: string;
+  selectionMode?: ConstantTableSelectionMode;
 }
 
 export const DEFAULT_CONSTANT_TABLE_FILTERS: ConstantTableFilters = {
-  difficulty: "", level: "", constants: ["14.0"], genre: "", version: "",
+  difficulty: "", level: "", constants: ["14.0"], genre: "", version: "", selectionMode: "single",
 };
 
 export type ConstantTableSelectionMode = "single" | "all";
@@ -56,7 +62,7 @@ export type ConstantTableSelectionMode = "single" | "all";
 export function resolveConstantTableSelection(
   charts: readonly CatalogChart[],
   filters: ConstantTableFilters,
-  mode: ConstantTableSelectionMode,
+  mode: ConstantTableSelectionMode = filters.selectionMode ?? "single",
 ): string[] {
   const available = getAvailableChartConstants(charts, filters);
   if (mode === "all") return filters.level ? available : [];
@@ -64,7 +70,7 @@ export function resolveConstantTableSelection(
 }
 
 export interface ConstantTableEntry {
-  chart: CatalogChart;
+  chart: CatalogChart & { constant: number };
   record: SingleRating | undefined;
   releaseDate: string | null;
 }
@@ -103,6 +109,14 @@ export function validateConstantSelection(constants: readonly string[], availabl
   return values.map(value => (value / 10).toFixed(1));
 }
 
+export function validateConstantTableSelection(filters: ConstantTableFilters, availableConstants: readonly string[]): string[] {
+  if (filters.selectionMode === "all") {
+    if (!filters.level || !availableConstants.length) throw new Error("当前等级没有可选定数。");
+    return [...availableConstants];
+  }
+  return validateConstantSelection(filters.constants, availableConstants);
+}
+
 /** Drop hidden values and fill the interval using only current options, never synthetic tenths. */
 export function reconcileConstantSelection(current: readonly string[], availableConstants: readonly string[]): string[] {
   const available = new Set(availableConstants);
@@ -136,29 +150,26 @@ export function toggleConstantSelection(current: readonly string[], constant: st
     : Array.from({ length: maximum - minimum + 1 }, (_, index) => ((minimum + index) / 10).toFixed(1));
 }
 
-const difficultyOrder: Record<Difficulty, number> = { ULT: 0, MAS: 1, EXP: 2 };
-
 export function buildConstantTableGroups(
   charts: readonly CatalogChart[],
   scores: Readonly<Record<string, SingleRating>>,
   filters: ConstantTableFilters,
 ): ConstantTableGroup[] {
   const available = getAvailableChartConstants(charts, filters);
-  const selected = reconcileConstantSelection(filters.constants, available);
+  const selected = filters.selectionMode === "all" ? (filters.level ? available : [])
+    : reconcileConstantSelection(filters.constants, available);
   if (!selected.length) return [];
-  const constants = validateConstantSelection(selected, available);
-  const groups = new Map(constants.map(constant => [constant, [] as ConstantTableEntry[]]));
+  const constants = validateConstantTableSelection({ ...filters, constants: selected }, available);
+  const groups = new Map<string, ConstantTableEntry[]>(constants.map(constant => [constant, []]));
   for (const chart of charts) {
-    if (!groups.has(chart.constant.toFixed(1))
-      || (filters.difficulty && chart.difficulty !== filters.difficulty)
-      || (filters.level && getChartLevel(chart.constant) !== filters.level)
-      || (filters.genre && chart.genre !== filters.genre)
-      || (filters.version && chart.version !== filters.version)) continue;
-    groups.get(chart.constant.toFixed(1))!.push({ chart, record: scores[chartKey(chart)], releaseDate: getChartReleaseDate(chart) });
+    const { constant } = chart;
+    if (constant === null || !matchesChartFilters(chart, filters)) continue;
+    groups.get(constant.toFixed(1))?.push({ chart: { ...chart, constant }, record: scores[chartKey(chart)], releaseDate: getChartReleaseDate(chart) });
   }
   return [...groups].reverse().map(([constant, entries]) => ({
     constant,
-    entries: entries.sort((left, right) => difficultyOrder[left.chart.difficulty] - difficultyOrder[right.chart.difficulty]
+    entries: entries.sort((left, right) =>
+      CONSTANT_TABLE_DIFFICULTY_ORDER.indexOf(left.chart.difficulty) - CONSTANT_TABLE_DIFFICULTY_ORDER.indexOf(right.chart.difficulty)
       || (left.releaseDate ?? "9999-12-31").localeCompare(right.releaseDate ?? "9999-12-31")
       || left.chart.id.localeCompare(right.chart.id, "en", { numeric: true })
       || chartKey(left.chart).localeCompare(chartKey(right.chart))),

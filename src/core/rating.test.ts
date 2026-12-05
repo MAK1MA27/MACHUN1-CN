@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateRating, truncateTo4 } from "./rating";
+import { calculateChartRating, calculateRating, truncateTo4 } from "./rating";
 
 describe("calculateRating", () => {
   const chartConstant = 14;
@@ -39,5 +39,18 @@ describe("calculateRating", () => {
 describe("truncateTo4", () => {
   it("truncates instead of rounding", () => {
     expect(truncateTo4(1.23459)).toBe(1.2345);
+  });
+});
+
+describe("calculateChartRating", () => {
+  it("uses the same zero floor and interpolation for constants below 5.0", () => {
+    expect(calculateChartRating(900_000, 3)).toBe(0);
+    expect(calculateChartRating(940_000, 3)).toBe(0.6666);
+    expect(calculateChartRating(975_000, 3)).toBe(3);
+    expect(calculateChartRating(1_009_000, 1)).toBe(3.15);
+  });
+
+  it("leaves Rating empty when the chart constant is unknown", () => {
+    expect(calculateChartRating(1_009_000, null)).toBeNull();
   });
 });

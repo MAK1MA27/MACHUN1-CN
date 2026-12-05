@@ -6,31 +6,37 @@ import {
   CONSTANT_TABLE_AJ_COLORS,
   CONSTANT_TABLE_AJC_COLORS,
   CONSTANT_TABLE_DIFFICULTY_COLORS,
+  CONSTANT_TABLE_DIFFICULTY_ORDER,
   CONSTANT_TABLE_LAMP_LABELS,
   CONSTANT_TABLE_SCORE_STYLES,
   constantTableLamp,
   constantTableScoreTier,
   DEFAULT_CONSTANT_TABLE_FILTERS,
   resolveConstantTableSelection,
-  validateConstantSelection,
+  validateConstantTableSelection,
   type ConstantTableEntry,
   type ConstantTableFilters,
-  type ConstantTableSelectionMode,
 } from "../core/constantTable";
 import { generateConstantTablePng } from "../core/constantTableExport";
 import { createDownloadResource, type DownloadResource } from "../core/fileDelivery";
-import { getAvailableChartConstants, getRecordsFilterOptions } from "../core/recordsView";
+import { getAvailableChartConstants, getAvailableChartLevels, getRecordsFilterOptions, resolveChartLevelSelection } from "../core/recordsView";
 import { formatScore, scoreGrade } from "../core/rating";
-import type { Difficulty, SingleRating } from "../types";
+import type { CatalogChart, Difficulty, SingleRating } from "../types";
 import { ImageExportDialog } from "./ImageExportDialog";
 import { CollapsibleSection } from "./CollapsibleSection";
 import "./ConstantTableSection.css";
+
+const difficultyLabels: Record<Difficulty, string> = { ULT: "黑谱", MAS: "紫谱", EXP: "红谱", ADV: "黄谱", BAS: "绿谱" };
 
 function copyFilters(filters: ConstantTableFilters): ConstantTableFilters {
   return { ...filters, constants: [...filters.constants] };
 }
 
-export function ConstantTableCard({ entry, showScores }: { entry: ConstantTableEntry; showScores: boolean }) {
+export function ConstantTableCard({ entry, showScores, onOpenSong }: {
+  entry: ConstantTableEntry;
+  showScores: boolean;
+  onOpenSong: (chart: CatalogChart) => void;
+}) {
   const { chart, record, releaseDate } = entry;
   const lamp = constantTableLamp(record);
   const scoreTier = constantTableScoreTier(record);
@@ -47,10 +53,11 @@ export function ConstantTableCard({ entry, showScores }: { entry: ConstantTableE
         : lamp === "ajc" ? `linear-gradient(130deg, ${CONSTANT_TABLE_AJC_COLORS.join(", ")})` : undefined } as CSSProperties}
     title={title} aria-label={showScores ? `${title}，${record ? `${formatScore(record.score)}，${scoreGrade(record.score)}，${CONSTANT_TABLE_LAMP_LABELS[lamp]}` : "未游玩"}` : title}
     data-chart-key={chartKey(chart)} data-difficulty={chart.difficulty} data-release-date={releaseDate ?? ""}>
-    <span className="constant-table-cover" aria-hidden="true">
-      <span className="constant-table-cover-placeholder">NO COVER</span>
+    <button type="button" className="constant-table-cover" aria-label={`查看歌曲详情：${chart.title}`}
+      aria-haspopup="dialog" onClick={() => onOpenSong(chart)}>
+      <span className="constant-table-cover-placeholder" aria-hidden="true">NO COVER</span>
       <img src={chart.coverUrl} alt="" crossOrigin="anonymous" loading="lazy" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
-    </span>
+    </button>
     {showScores && <span className="constant-table-score-panel">
       <span className="constant-table-score-tier">
         <strong className="constant-table-score">{record ? formatScore(record.score) : "—"}</strong>
@@ -63,10 +70,12 @@ export function ConstantTableCard({ entry, showScores }: { entry: ConstantTableE
   </li>;
 }
 
-export function ConstantTableSection({ scores }: { scores: Record<string, SingleRating> }) {
+export function ConstantTableSection({ scores, onOpenSong }: {
+  scores: Record<string, SingleRating>;
+  onOpenSong: (chart: CatalogChart) => void;
+}) {
   const [filters, setFilters] = useState<ConstantTableFilters>(() => copyFilters(DEFAULT_CONSTANT_TABLE_FILTERS));
   const [generatedFilters, setGeneratedFilters] = useState<ConstantTableFilters>(() => copyFilters(DEFAULT_CONSTANT_TABLE_FILTERS));
-  const [selectionMode, setSelectionMode] = useState<ConstantTableSelectionMode>("single");
   const [showScores, setShowScores] = useState(false);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -74,13 +83,15 @@ export function ConstantTableSection({ scores }: { scores: Record<string, Single
   const [imageExport, setImageExport] = useState<{ file: DownloadResource; missingCovers: number; previewAlt: string } | null>(null);
   const imageExportRef = useRef<DownloadResource | null>(null);
   const generation = useRef({ version: 0, running: false });
-  const options = useMemo(() => getRecordsFilterOptions(catalog), [catalog]);
+  const confirmedCharts = useMemo(() => catalog.filter(chart => chart.constant !== null), [catalog]);
+  const options = useMemo(() => getRecordsFilterOptions(confirmedCharts), [confirmedCharts]);
+  const levelOptions = useMemo(() => getAvailableChartLevels(confirmedCharts, filters.difficulty), [confirmedCharts, filters.difficulty]);
   const constantOptions = useMemo(() => getAvailableChartConstants(catalog, filters),
     [catalog, filters.difficulty, filters.level, filters.genre, filters.version]);
   const pendingChanges = JSON.stringify(filters) !== JSON.stringify(generatedFilters);
   const selectionValid = useMemo(() => {
-    try { validateConstantSelection(filters.constants, constantOptions); return true; } catch { return false; }
-  }, [filters.constants, constantOptions]);
+    try { validateConstantTableSelection(filters, constantOptions); return true; } catch { return false; }
+  }, [filters, constantOptions]);
   const groups = useMemo(() => buildConstantTableGroups(catalog, scores, generatedFilters), [scores, generatedFilters]);
   const chartCount = groups.reduce((total, group) => total + group.entries.length, 0);
 
@@ -93,27 +104,30 @@ export function ConstantTableSection({ scores }: { scores: Record<string, Single
 
   useEffect(() => {
     setFilters(current => {
-      const constants = resolveConstantTableSelection(catalog, current, selectionMode);
+      const constants = resolveConstantTableSelection(catalog, current);
       return JSON.stringify(constants) === JSON.stringify(current.constants) ? current : { ...current, constants };
     });
-  }, [constantOptions, selectionMode]);
+  }, [constantOptions]);
 
-  function changeFilter<Key extends Exclude<keyof ConstantTableFilters, "constants">>(key: Key, value: ConstantTableFilters[Key]) {
-    if (key === "level" && !value) setSelectionMode("single");
+  function changeFilter<Key extends Exclude<keyof ConstantTableFilters, "constants" | "selectionMode">>(key: Key, value: ConstantTableFilters[Key]) {
     setFilters(current => {
       const next = { ...current, [key]: value };
-      next.constants = resolveConstantTableSelection(catalog, next, selectionMode);
+      next.level = resolveChartLevelSelection(confirmedCharts, next.difficulty, next.level);
+      if (!next.level && next.selectionMode === "all") return { ...next, constants: [], selectionMode: "single" };
+      next.constants = resolveConstantTableSelection(catalog, next);
       return next;
     });
     setSelectionError(null); setExportError(null);
   }
 
   function changeConstant(value: string) {
-    const mode = value === "all" && filters.level ? "all" : "single";
-    setSelectionMode(mode);
     setFilters(current => {
-      const next = { ...current, constants: value && value !== "all" ? [value] : [] };
-      next.constants = resolveConstantTableSelection(catalog, next, mode);
+      const next: ConstantTableFilters = {
+        ...current,
+        constants: value && value !== "all" ? [value] : [],
+        selectionMode: value === "all" && current.level ? "all" : "single",
+      };
+      next.constants = resolveConstantTableSelection(catalog, next);
       return next;
     });
     setSelectionError(null); setExportError(null);
@@ -121,7 +135,7 @@ export function ConstantTableSection({ scores }: { scores: Record<string, Single
 
   function generate() {
     try {
-      const constants = validateConstantSelection(filters.constants, constantOptions);
+      const constants = validateConstantTableSelection(filters, constantOptions);
       setGeneratedFilters({ ...filters, constants });
       setSelectionError(null); setExportError(null);
     } catch (error) {
@@ -158,12 +172,13 @@ export function ConstantTableSection({ scores }: { scores: Record<string, Single
     <div className="constant-table-filters" aria-label="定数表筛选">
       <label><span>难度</span><select aria-label="定数表难度" value={filters.difficulty} disabled={exporting}
         onChange={event => changeFilter("difficulty", event.target.value as Difficulty | "")}>
-        <option value="">全部难度</option><option value="ULT">ULT 黑谱</option><option value="MAS">MAS 紫谱</option><option value="EXP">EXP 红谱</option>
+        <option value="">全部难度</option>
+        {CONSTANT_TABLE_DIFFICULTY_ORDER.map(difficulty => <option key={difficulty} value={difficulty}>{difficulty} {difficultyLabels[difficulty]}</option>)}
       </select></label>
       <label><span>等级</span><select aria-label="定数表等级" value={filters.level} disabled={exporting} onChange={event => changeFilter("level", event.target.value)}>
-        <option value="">全部等级</option>{options.levels.map(level => <option key={level} value={level}>{level}</option>)}
+        <option value="">全部等级</option>{levelOptions.map(level => <option key={level} value={level}>{level}</option>)}
       </select></label>
-      <label><span>定数</span><select aria-label="定数表定数" value={selectionMode === "all" ? "all" : filters.constants[0] ?? ""} disabled={exporting}
+      <label><span>定数</span><select aria-label="定数表定数" value={filters.selectionMode === "all" ? "all" : filters.constants[0] ?? ""} disabled={exporting}
         onChange={event => changeConstant(event.target.value)}>
         <option value="">选择定数</option><option value="all" disabled={!filters.level || constantOptions.length === 0}>全部定数</option>
         {constantOptions.map(constant => <option key={constant} value={constant}>{constant}</option>)}
@@ -187,7 +202,7 @@ export function ConstantTableSection({ scores }: { scores: Record<string, Single
       {groups.map(group => <div key={group.constant} className="constant-table-group" data-constant={group.constant}>
         <h3><strong>{group.constant}</strong><span>{group.entries.length} 张</span></h3>
         {group.entries.length > 0 ? <ol className="constant-table-grid" aria-label={`${group.constant} 定数谱面`}>
-          {group.entries.map(entry => <ConstantTableCard key={chartKey(entry.chart)} entry={entry} showScores={showScores} />)}
+          {group.entries.map(entry => <ConstantTableCard key={chartKey(entry.chart)} entry={entry} showScores={showScores} onOpenSong={onOpenSong} />)}
         </ol> : <p className="constant-table-empty">此定数下没有符合筛选条件的谱面。</p>}
       </div>)}
     </div>

@@ -47,7 +47,7 @@ describe("constant table PNG", () => {
     };
   }
   const group = (entries: ConstantTableEntry[]): ConstantTableGroup[] => [{ constant: "14.0", entries }];
-  function covers() { return rectangles.filter(rectangle => ["#18181b", "#7c3aed", "#e11d48"].includes(String(rectangle.style))); }
+  function covers() { return rectangles.filter(rectangle => ["#18181b", "#7c3aed", "#e11d48", "#d97706", "#15803d"].includes(String(rectangle.style))); }
 
   beforeEach(() => {
     vi.clearAllMocks(); texts.length = rectangles.length = gradients.length = lines.length = scales.length = encoded.length = imageUrls.length = 0;
@@ -71,14 +71,16 @@ describe("constant table PNG", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   it("uses at most ten square covers per row in the supplied order and preserves difficulty rings", async () => {
-    const entries = Array.from({ length: 11 }, (_, index) => entry(String(index), index < 3 ? (["ULT", "MAS", "EXP"] as const)[index] : "MAS"));
+    const difficulties = ["ULT", "MAS", "EXP", "ADV", "BAS"] as const;
+    const entries = Array.from({ length: 11 }, (_, index) => entry(String(index), difficulties.at(index) ?? "MAS"));
     const before = JSON.stringify(entries);
     const result = await generateConstantTablePng(group(entries), options());
     expect(result.blob).toBe(blob);
     expect(result.filename).toMatch(/^machun1-constant-table-\d{4}-\d{2}-\d{2}\.png$/);
     const frames = covers();
     expect(frames).toHaveLength(11);
-    expect(frames.slice(0, 3).map(frame => frame.style)).toEqual(["#18181b", "#7c3aed", "#e11d48"]);
+    expect(frames.slice(0, 5).map(frame => frame.style)).toEqual(["#18181b", "#7c3aed", "#e11d48", "#d97706", "#15803d"]);
+    expect(texts.map(text => text.text)).toContain("共 11 张谱面 · ULT → MAS → EXP → ADV → BAS · 上线时间从早到晚");
     expect(new Set(frames.slice(0, 10).map(frame => frame.y)).size).toBe(1);
     expect(frames[10].x).toBe(frames[0].x);
     expect(frames[10].y).toBeGreaterThan(frames[9].y);
@@ -107,7 +109,6 @@ describe("constant table PNG", () => {
     expect(texts.map(text => text.text)).not.toContain("AJ");
     expect(rectangles.some(rect => rect.style === "#d1fae5")).toBe(true);
     expect(gradients).toEqual(expect.arrayContaining([
-      ["#fbcfe8", "#fef08a", "#bbf7d0", "#bae6fd", "#ddd6fe"],
       ["#f472b6", "#fbbf24", "#34d399", "#38bdf8", "#a78bfa"],
     ]));
   });
@@ -137,6 +138,21 @@ describe("constant table PNG", () => {
     expect(texts.map(text => text.text)).toContain("15.8");
     expect(texts.map(text => text.text)).not.toContain("15.9");
     expect(texts.some(text => text.text.includes("定数 15.8、16.0"))).toBe(true);
+  });
+
+  it("exports the complete 15+ selection including 16.0 across a 0.5 span", async () => {
+    const constants = ["15.5", "15.6", "15.7", "15.8", "16.0"];
+    const filters = { ...options().filters, level: "15+", constants, selectionMode: "all" as const };
+    const groups = [...constants].reverse().map(constant => {
+      const item = entry(constant);
+      item.chart.constant = Number(constant);
+      return { constant, entries: [item] };
+    });
+    const result = await generateConstantTablePng(groups, { ...options(), filters });
+    expect(result.blob).toBe(blob);
+    expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(constants));
+    expect(texts.some(({ text }) => text.includes("定数 15.5、15.6、15.7、15.8、16.0"))).toBe(true);
+    expect(covers()).toHaveLength(constants.length);
   });
 
   it("loads duplicate cover URLs once and counts missing images once", async () => {

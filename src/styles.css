@@ -1016,6 +1016,16 @@ input::placeholder { color: var(--muted-light); opacity: 1; }
   font-weight: 800;
   margin-right: 5px;
 }
+.diff-tag.bas {
+  color: #166534;
+  border-color: rgba(21, 128, 61, 0.28);
+  background: rgba(21, 128, 61, 0.08);
+}
+.diff-tag.adv {
+  color: #92400e;
+  border-color: rgba(180, 83, 9, 0.28);
+  background: rgba(180, 83, 9, 0.08);
+}
 .diff-tag.exp {
   color: var(--expert);
   border-color: rgba(225, 29, 72, 0.28);

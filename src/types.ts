@@ -1,6 +1,10 @@
-export const DIFFICULTIES = ["EXP", "MAS", "ULT"] as const;
+export const DIFFICULTIES = ["BAS", "ADV", "EXP", "MAS", "ULT"] as const;
 
 export type Difficulty = (typeof DIFFICULTIES)[number];
+
+export function isDifficulty(value: unknown): value is Difficulty {
+  return DIFFICULTIES.some((difficulty) => difficulty === value);
+}
 
 export const SCORE_SOURCES = ["manual", "rin", "otogame", "lxns", "munet"] as const;
 
@@ -30,7 +34,8 @@ export interface CatalogChart {
   id: string;
   title: string;
   difficulty: Difficulty;
-  constant: number;
+  level?: string;
+  constant: number | null;
   genre: string;
   version: string;
   nickname: string[];
@@ -43,9 +48,9 @@ export interface SingleRating extends ScoreAchievements {
   id: string;
   title: string;
   difficulty: Difficulty;
-  constant: number;
+  constant: number | null;
   score: number;
-  rating: number;
+  rating: number | null;
   updatedAt: string;
   source: ScoreSource;
 }

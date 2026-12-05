@@ -2,22 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { chartKey } from "../core/b30";
 import { catalog } from "../core/catalog";
 import { formatScore } from "../core/rating";
-import { getSongCharts } from "../core/songDetails";
 import {
   buildRecordsRows,
-  clearUnavailableRecordConstant,
   cycleRecordsSort,
   EMPTY_RECORDS_FILTERS,
   getAvailableChartConstants,
+  getAvailableChartLevels,
   getChartLevel,
   getRecordsFilterOptions,
   paginateRecords,
+  reconcileRecordsChartFilters,
   type RecordsFilters,
   type RecordsSortField,
 } from "../core/recordsView";
 import { SCORE_SOURCE_LABELS } from "../core/sources";
 import { DIFFICULTIES, SCORE_SOURCES, type CatalogChart, type SingleRating } from "../types";
-import { SongDetailsDialog } from "./SongDetailsDialog";
 import { ScoreBadges } from "./ScoreBadges";
 import { CollapsibleSection } from "./CollapsibleSection";
 import "./RecordsSection.css";
@@ -27,23 +26,16 @@ export interface RecordsSectionProps {
   nicknameOverrides: Record<string, string[]>;
   onEdit: (chart: CatalogChart, record?: SingleRating) => void;
   onDelete: (record: SingleRating) => void;
-  onAliases?: (id: string, aliases: string[]) => Promise<void>;
+  onOpenSong: (chart: CatalogChart) => void;
   disabled: boolean;
 }
 
-export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, onAliases, disabled }: RecordsSectionProps) {
+export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, onOpenSong, disabled }: RecordsSectionProps) {
   const [filters, setFilters] = useState<RecordsFilters>({ ...EMPTY_RECORDS_FILTERS });
   const [requestedPage, setRequestedPage] = useState(1);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  const [selectedChart, setSelectedChart] = useState<CatalogChart | null>(null);
-  const selectedSongCharts = useMemo(() => selectedChart ? getSongCharts(selectedChart.id) : [], [selectedChart]);
-  const selectedAliases = useMemo(() => selectedChart
-    ? [...new Set([
-      ...catalog.filter((chart) => chart.id === selectedChart.id).flatMap((chart) => chart.nickname),
-      ...(nicknameOverrides[selectedChart.id] ?? []),
-    ].map((alias) => alias.trim()).filter(Boolean))]
-    : [], [selectedChart, nicknameOverrides]);
   const options = useMemo(() => getRecordsFilterOptions(catalog), [catalog]);
+  const levelOptions = useMemo(() => getAvailableChartLevels(catalog, filters.difficulty), [catalog, filters.difficulty]);
   const constantOptions = useMemo(
     () => getAvailableChartConstants(catalog, filters),
     [catalog, filters.difficulty, filters.level, filters.genre, filters.version],
@@ -61,13 +53,15 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
   }, [pagination.pageCount]);
 
   useEffect(() => {
-    if (!filters.constant || constantOptions.includes(filters.constant)) return;
-    setFilters(current => clearUnavailableRecordConstant(catalog, current));
+    const invalidLevel = filters.level && !levelOptions.includes(filters.level);
+    const invalidConstant = filters.constant && !constantOptions.includes(filters.constant);
+    if (!invalidLevel && !invalidConstant) return;
+    setFilters(current => reconcileRecordsChartFilters(catalog, current));
     setRequestedPage(1);
-  }, [constantOptions, filters.constant]);
+  }, [levelOptions, constantOptions, filters.level, filters.constant]);
 
   function changeFilter<Key extends keyof RecordsFilters>(key: Key, value: RecordsFilters[Key]) {
-    setFilters(current => clearUnavailableRecordConstant(catalog, { ...current, [key]: value }));
+    setFilters(current => reconcileRecordsChartFilters(catalog, { ...current, [key]: value }));
     setRequestedPage(1);
   }
 
@@ -125,7 +119,7 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
             <span>等级</span>
             <select aria-label="等级" value={filters.level} onChange={(event) => changeFilter("level", event.target.value)}>
               <option value="">全部等级</option>
-              {options.levels.map((level) => <option key={level} value={level}>{level}</option>)}
+              {levelOptions.map((level) => <option key={level} value={level}>{level}</option>)}
             </select>
           </label>
           <label className="records-filter">
@@ -217,20 +211,20 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
                         title={chart.title}
                         aria-label={`查看歌曲详情：${chart.title}`}
                         aria-haspopup="dialog"
-                        onClick={() => setSelectedChart(chart)}
+                        onClick={() => onOpenSong(chart)}
                       >{chart.title}</button>
                       <small>ID {chart.id}</small>
                     </span>
                   </div>
                 </td>
                 <td className="records-difficulty-cell" data-label="难度"><span className={`diff-tag ${chart.difficulty.toLowerCase()}`}>{chart.difficulty}</span></td>
-                <td className="records-level-cell" data-label="等级">{getChartLevel(chart.constant)}</td>
-                <td className="records-constant-cell" data-label="定数">{chart.constant.toFixed(1)}</td>
+                <td className="records-level-cell" data-label="等级">{getChartLevel(chart) ?? "—"}</td>
+                <td className="records-constant-cell" data-label="定数">{chart.constant?.toFixed(1) ?? "—"}</td>
                 <td className="records-metadata-cell records-genre-cell" data-label="分类">{chart.genre}</td>
                 <td className="records-metadata-cell records-version-cell" data-label="版本">{chart.version}</td>
                 <td className="records-source-cell" data-label="来源">{record ? <span className={`score-source ${record.source}`}>{SCORE_SOURCE_LABELS[record.source]}</span> : <span className="records-unplayed">未游玩</span>}</td>
                 <td className="records-score-cell" data-label="分数">{record ? <><span className="records-score-value">{formatScore(record.score)}</span><ScoreBadges record={record} /></> : "—"}</td>
-                <td className="records-rating-cell" data-label="Rating">{record ? <strong className="rating-cell">{record.rating.toFixed(4)}</strong> : "—"}</td>
+                <td className="records-rating-cell" data-label="Rating">{record && record.rating !== null ? <strong className="rating-cell">{record.rating.toFixed(4)}</strong> : "—"}</td>
                 <td className="records-actions-cell">
                   <div className="row-actions">
                     <button type="button" disabled={disabled} onClick={() => onEdit(chart, record)}>{record ? "修改分数" : "录入分数"}</button>
@@ -268,15 +262,6 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
           </button>
         </div>
       </nav>
-      {selectedChart && <SongDetailsDialog
-        chart={selectedChart}
-        charts={selectedSongCharts}
-        scores={scores}
-        aliases={selectedAliases}
-        personalAliases={nicknameOverrides[selectedChart.id] ?? []}
-        onSaveAliases={onAliases ? (aliases) => onAliases(selectedChart.id, aliases) : undefined}
-        onClose={() => setSelectedChart(null)}
-      />}
     </CollapsibleSection>
   );
 }

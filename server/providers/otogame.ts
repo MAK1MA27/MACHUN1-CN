@@ -366,7 +366,7 @@ function normalizeHistoryEntry(value: unknown): HistoryEntry {
   ])).digest("hex");
   return {
     timestamp, key,
-    score: difficulty >= 2 && difficulty <= 4 ? {
+    score: difficulty <= 4 ? {
       music: { name: music.name }, difficulty, score,
       ...readScoreAchievements(record, score),
     } : null,

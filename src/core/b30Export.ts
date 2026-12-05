@@ -1,5 +1,5 @@
-import type { CatalogChart, ClearStatus, ComboStatus, Difficulty, FullChainStatus, ScoreAchievements, ScoreSource, SingleRating } from "../types";
-import { B30_SIZE, chartKey, compareRatings, getB30 } from "./b30";
+import type { CatalogChart, ClearStatus, ComboStatus, FullChainStatus, ScoreAchievements, ScoreSource, SingleRating } from "../types";
+import { B30_SIZE, chartKey, compareRatings, getB30, isRankedScore, rankScores, type RankedScore } from "./b30";
 import { SCORE_SOURCE_LABELS } from "./sources";
 import { scoreGrade } from "./rating";
 import { CHAIN_LABELS, CLEAR_LABELS, COMBO_DESCRIPTIONS, mergeScoreAchievements } from "./scoreAchievements";
@@ -11,7 +11,7 @@ export interface B30ExportSlot extends ScoreAchievements {
   rank: number;
   id: string;
   title: string;
-  difficulty: Difficulty;
+  difficulty: RankedScore["difficulty"];
   constant: number;
   score: number;
   rating: number;
@@ -60,8 +60,9 @@ export function createB50Export(
   catalogVersion: string,
   exportedAt = new Date().toISOString(),
 ): B50Export {
-  const known = new Map<string, SingleRating>();
+  const known = new Map<string, RankedScore>();
   for (const record of scores) {
+    if (!isRankedScore(record)) continue;
     const key = chartKey(record);
     const version = charts.get(key)?.version.normalize("NFKC").trim().toUpperCase();
     // An absent chart or unknown/future version cannot establish an OLD/NEW boundary.
@@ -73,15 +74,15 @@ export function createB50Export(
       known.set(key, { ...best, ...mergeScoreAchievements(previous, record) });
     }
   }
-  const old: SingleRating[] = [];
-  const fresh: SingleRating[] = [];
+  const old: RankedScore[] = [];
+  const fresh: RankedScore[] = [];
   for (const record of known.values()) {
     const version = charts.get(chartKey(record))!.version.normalize("NFKC").trim().toUpperCase();
     (version === "MATE" ? fresh : old).push(record);
   }
   const oldRanked = old.sort(compareRatings).slice(0, 30);
   const newRanked = fresh.sort(compareRatings).slice(0, 20);
-  const slots = (records: SingleRating[], count: number): Array<B30ExportSlot | null> => Array.from({ length: count }, (_, index) => {
+  const slots = (records: RankedScore[], count: number): Array<B30ExportSlot | null> => Array.from({ length: count }, (_, index) => {
     const record = records[index];
     return record ? { rank: index + 1, id: record.id, title: record.title, difficulty: record.difficulty,
       constant: record.constant, score: record.score, rating: record.rating,
@@ -155,7 +156,7 @@ export function createB30CandidatesExport(
   charts: Map<string, CatalogChart>,
   catalogVersion: string,
 ): B30CandidatesExport {
-  const ranked = Array.from(scores).sort(compareRatings);
+  const ranked = rankScores(scores);
   const data = createB30Export(ranked, charts, catalogVersion);
   const candidates = Array.from({ length: 20 }, (_, index): B30ExportSlot | null => {
     const record = ranked[B30_SIZE + index];
@@ -204,9 +205,9 @@ export interface OtoB30Export {
 }
 
 export function createOtoB30Export(scores: Iterable<SingleRating>, withCandidates = false): OtoB30Export {
-  const levels: Record<Difficulty, number> = { EXP: 2, MAS: 3, ULT: 4 };
-  const ranked = Array.from(scores).sort(compareRatings);
-  const toOtoRecord = (record: SingleRating): OtoB30Record => ({
+  const levels: Record<RankedScore["difficulty"], number> = { EXP: 2, MAS: 3, ULT: 4 };
+  const ranked = rankScores(scores);
+  const toOtoRecord = (record: RankedScore): OtoB30Record => ({
     song_id: record.id,
     difficulty: levels[record.difficulty],
     music: { name: record.title },
@@ -231,13 +232,13 @@ export function downloadB30Json(scores: Iterable<SingleRating>, withCandidates =
   downloadBlob(blob, withCandidates ? "b30-candidates20.json" : "b30.json");
 }
 
-const DIFFICULTY_GRADIENTS: Record<Difficulty, readonly [string, string]> = {
+const DIFFICULTY_GRADIENTS: Record<RankedScore["difficulty"], readonly [string, string]> = {
   EXP: ["#f43f5e", "#be123c"],
   MAS: ["#8b5cf6", "#5b21b6"],
   ULT: ["#27272a", "#09090b"],
 };
 
-const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+const DIFFICULTY_LABELS: Record<RankedScore["difficulty"], string> = {
   EXP: "EXPERT",
   MAS: "MASTER",
   ULT: "ULTIMA",
@@ -360,6 +361,28 @@ function drawCover(
   context.restore();
 }
 
+function drawBadgeStar(
+  context: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  fill: string,
+): void {
+  context.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const angle = (Math.PI / 4) * i - Math.PI / 2;
+    const radius = i % 2 === 0 ? outerR : innerR;
+    const px = cx + Math.cos(angle) * radius;
+    const py = cy + Math.sin(angle) * radius;
+    if (i === 0) context.moveTo(px, py);
+    else context.lineTo(px, py);
+  }
+  context.closePath();
+  context.fillStyle = fill;
+  context.fill();
+}
+
 function drawCardBadge(
   context: CanvasRenderingContext2D,
   label: string,
@@ -370,17 +393,32 @@ function drawCardBadge(
   color: string,
   border: string,
   background: string,
-  rainbow = false,
+  rainbow: false | "pastel" | "vibrant" = false,
+  sparkles = false,
 ): void {
   roundedRect(context, x, y, width, height, 6);
   if (rainbow) {
     const shimmer = context.createLinearGradient(x, y, x + width, y + height);
-    for (const [offset, fill] of [[0, "#fef08a"], [0.35, "#bae6fd"], [0.7, "#e9d5ff"], [1, "#fbcfe8"]] as const) {
+    const stops = rainbow === "vibrant"
+      ? ([[0, "#f472b6"], [0.25, "#fbbf24"], [0.5, "#34d399"], [0.75, "#38bdf8"], [1, "#a78bfa"]] as const)
+      : ([[0, "#fbcfe8"], [0.25, "#fef08a"], [0.5, "#bbf7d0"], [0.75, "#bae6fd"], [1, "#ddd6fe"]] as const);
+    for (const [offset, fill] of stops) {
       shimmer.addColorStop(offset, fill);
     }
     context.fillStyle = shimmer;
   } else context.fillStyle = background;
   context.fill();
+  if (sparkles) {
+    context.save();
+    roundedRect(context, x, y, width, height, 6);
+    context.clip();
+    drawBadgeStar(context, x + 9, y + 6, 4.2, 1.3, "rgba(255, 255, 255, 0.92)");
+    drawBadgeStar(context, x + width - 9, y + 6, 4.2, 1.3, "rgba(255, 255, 255, 0.92)");
+    drawBadgeStar(context, x + 16, y + height - 5, 3, 1, "rgba(255, 255, 255, 0.78)");
+    drawBadgeStar(context, x + width - 16, y + height - 5, 3, 1, "rgba(255, 255, 255, 0.78)");
+    context.restore();
+  }
+  roundedRect(context, x, y, width, height, 6);
   context.lineWidth = 1.25;
   context.strokeStyle = border;
   context.stroke();
@@ -404,12 +442,13 @@ const CLEAR_BADGE_COLORS: Record<ClearStatus, { text: string; border: string; ba
   catastrophy: { text: "#a16207", border: "#fcd34d", background: "#fefce8" },
 };
 
-function gradeBadgeStyle(score: number): { text: string; border: string; background: string; rainbow: boolean } {
-  if (score >= 1_009_000) return { text: "#1e3a8a", border: "#93c5fd", background: "#e0f2fe", rainbow: true };
-  if (score >= 1_007_500) return { text: "#92400e", border: "#fbbf24", background: "#fef3c7", rainbow: false };
-  if (score >= 1_000_000) return { text: "#0369a1", border: "#7dd3fc", background: "#e0f2fe", rainbow: false };
-  if (score >= 975_000) return { text: "#6d28d9", border: "#d8b4fe", background: "#f3e8ff", rainbow: false };
-  return { text: "#475569", border: "#cbd5e1", background: "#f1f5f9", rainbow: false };
+function gradeBadgeStyle(score: number): { text: string; border: string; background: string; rainbow: false | "pastel" | "vibrant"; sparkles: boolean } {
+  if (score >= 1_010_000) return { text: "#0f172a", border: "#a78bfa", background: "#fbbf24", rainbow: "vibrant", sparkles: true };
+  if (score >= 1_009_000) return { text: "#0f172a", border: "#93c5fd", background: "#fbbf24", rainbow: "vibrant", sparkles: false };
+  if (score >= 1_007_500) return { text: "#1e293b", border: "#fde047", background: "#fef08a", rainbow: "pastel", sparkles: false };
+  if (score >= 1_000_000) return { text: "#0369a1", border: "#7dd3fc", background: "#e0f2fe", rainbow: false, sparkles: false };
+  if (score >= 975_000) return { text: "#6d28d9", border: "#d8b4fe", background: "#f3e8ff", rainbow: false, sparkles: false };
+  return { text: "#475569", border: "#cbd5e1", background: "#f1f5f9", rainbow: false, sparkles: false };
 }
 
 function drawFilledCard(
@@ -495,13 +534,15 @@ function drawFilledCard(
   const lampColor = slot.combo
     ? slot.combo === "fc"
       ? { text: "#047857", border: "#6ee7b7", background: "#ecfdf5" }
-      : { text: "#1e3a8a", border: "#93c5fd", background: "#fef3c7" }
+      : { text: "#0f172a", border: slot.combo === "ajc" ? "#a78bfa" : "#93c5fd", background: "#fbbf24" }
     : slot.clear ? CLEAR_BADGE_COLORS[slot.clear] : { text: "#64748b", border: "#cbd5e1", background: "#f1f5f9" };
   drawCardBadge(context, lampLabel, contentX, badgeY, leftWidth, 23,
-    lampColor.text, lampColor.border, lampColor.background, slot.combo === "aj" || slot.combo === "ajc");
+    lampColor.text, lampColor.border, lampColor.background,
+    slot.combo === "aj" || slot.combo === "ajc" ? "vibrant" : false,
+    slot.combo === "ajc");
   const gradeStyle = gradeBadgeStyle(slot.score);
   drawCardBadge(context, scoreGrade(slot.score), contentX + leftWidth + 8, badgeY, contentWidth - leftWidth - 8, 23,
-    gradeStyle.text, gradeStyle.border, gradeStyle.background, gradeStyle.rainbow);
+    gradeStyle.text, gradeStyle.border, gradeStyle.background, gradeStyle.rainbow, gradeStyle.sparkles);
   context.restore();
   roundedRect(context, x, y, width, height, 12);
   context.strokeStyle = "rgba(15, 23, 42, 0.14)";

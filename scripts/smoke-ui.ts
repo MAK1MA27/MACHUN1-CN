@@ -13,14 +13,27 @@ import { munetProvider } from '../server/providers/munet';
 import { otogameProvider } from '../server/providers/otogame';
 import { rinProvider } from '../server/providers/rin';
 import { WorkspaceRepository } from '../server/workspace';
-import type { WorkspaceSnapshot } from '../src/accountTypes';
+import type { WorkspaceResult, WorkspaceSnapshot } from '../src/accountTypes';
 import { chartKey } from '../src/core/b30';
-import { formatScore } from '../src/core/rating';
+import { calculateRating, formatScore } from '../src/core/rating';
 import { STORAGE_KEY } from '../src/core/storage';
+import { DIFFICULTIES } from '../src/types';
 
 const catalog = loadLocalCatalog();
 const chart = catalog.charts[0];
 const key = chartKey(chart);
+const basic = catalog.charts.find(item => item.id === chart.id && item.difficulty === 'BAS');
+assert(basic?.level && basic.constant !== null);
+const basicLevel = basic.level;
+const basicKey = chartKey(basic);
+const basicScore = 998_765;
+const basicConstant = basic.constant.toFixed(1);
+const basicRating = calculateRating(basicScore, basic.constant).toFixed(4);
+const newSong = {
+  id: '3078', title: '星界のプレアデス', ultConstant: '15.6', releaseDate: '2026-11-26',
+  scores: [990_100, 994_300, 998_900, 1_000_500, 1_007_500],
+} as const;
+const newUltKey = `${newSong.id}:ULT`;
 const dataDirectory = await mkdtemp(join(tmpdir(), 'machun-smoke-ui-'));
 const distDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
 const legacy = { schemaVersion: 2, scores: {}, nicknameOverrides: { [chart.id]: ['测试专用别名'] } };
@@ -94,6 +107,173 @@ async function chartRow(page: Page) {
     .filter({ has: page.getByText(chart.difficulty, { exact: true }) });
 }
 
+async function verifyBasicFilter(page: Page) {
+  const section = page.getByRole('region', { name: '全部成绩' });
+  const showFilters = section.getByRole('button', { name: '展开筛选' });
+  if (await showFilters.isVisible()) await showFilters.click();
+  const difficulty = section.getByLabel('难度', { exact: true });
+  assert.deepEqual(await difficulty.locator('option').allTextContents(), ['全部难度', 'BAS', 'ADV', 'EXP', 'MAS', 'ULT']);
+  await difficulty.selectOption('BAS');
+  await section.getByLabel('等级', { exact: true }).selectOption(basicLevel);
+  const constant = section.getByLabel('定数', { exact: true });
+  assert.deepEqual(await constant.locator('option').allTextContents(), ['全部定数', basicConstant]);
+  await constant.selectOption(basicConstant);
+  const row = section.getByRole('row').filter({ has: page.getByText(`ID ${basic.id}`, { exact: true }) });
+  await row.getByText(formatScore(basicScore), { exact: true }).waitFor();
+  assert.equal(await row.locator('[data-label="等级"]').textContent(), basicLevel);
+  assert.equal(await row.locator('[data-label="定数"]').textContent(), basicConstant);
+  assert.equal(await row.locator('[data-label="Rating"]').textContent(), basicRating);
+}
+
+async function importNewSong(page: Page) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择大饼 JSON 文件', exact: true }).click(),
+  ]);
+  const [response] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === '/api/workspace/actions' && res.request().method() === 'POST'),
+    chooser.setFiles({ name: 'oto.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      code: 0,
+      data: { base_rating_list: newSong.scores.map((score, difficulty) => ({
+        music: { name: newSong.title }, difficulty, score, ...(difficulty === 4 ? { full_combo: 'alljustice' } : {}),
+      })) },
+    })) }),
+  ]);
+  assert(response.ok());
+  const result = await response.json() as WorkspaceResult;
+  assert.equal(result.report?.importedScores, 5);
+  assert.equal(result.report?.invalidEntries, 0);
+  assert.equal(result.report?.unknownCharts, 0);
+  const saved = (await workspace(page)).state.scores;
+  for (const [index, difficulty] of DIFFICULTIES.entries()) {
+    const record = saved[`${newSong.id}:${difficulty}`];
+    assert.equal(record?.source, 'otogame');
+    assert.equal(record.score, newSong.scores[index]);
+  }
+  assert.equal(saved[newUltKey].constant, 15.6);
+  assert.equal(saved[newUltKey].rating, 17.6);
+  assert.equal(saved[newUltKey].combo, 'aj');
+}
+
+async function verifyOpenSongDetails(page: Page) {
+  const details = page.getByRole('dialog', { name: newSong.title });
+  await details.waitFor();
+  const close = details.getByRole('button', { name: '关闭歌曲详情', exact: true });
+  const buttonBox = await close.boundingBox();
+  const iconBox = await close.locator('svg').boundingBox();
+  assert(buttonBox && iconBox);
+  assert(Math.abs(buttonBox.x + buttonBox.width / 2 - iconBox.x - iconBox.width / 2) <= 0.5);
+  assert(Math.abs(buttonBox.y + buttonBox.height / 2 - iconBox.y - iconBox.height / 2) <= 0.5);
+  for (const [index, difficulty] of DIFFICULTIES.entries()) {
+    const row = details.locator(`.song-details-${difficulty.toLowerCase()}`);
+    const score = row.locator(`[aria-label="${difficulty} 成绩"]`);
+    await score.waitFor();
+    assert((await score.textContent())?.startsWith(formatScore(newSong.scores[index])));
+  }
+  const ultDetails = details.locator('.song-details-ult');
+  assert.equal(await ultDetails.locator('[aria-label="ULT 定数"]').textContent(), newSong.ultConstant);
+  const time = ultDetails.locator(`time[datetime="${newSong.releaseDate}"]`);
+  await time.waitFor();
+  assert.equal(await time.textContent(), newSong.releaseDate);
+  assert(await ultDetails.evaluate(element => element.scrollWidth <= element.clientWidth));
+  await details.getByRole('textbox', { name: '个人别名', exact: true }).waitFor();
+  await details.getByRole('button', { name: '保存个人别名', exact: true }).waitFor();
+  return details;
+}
+
+async function verifyNewSongDetails(page: Page) {
+  const records = page.getByRole('region', { name: '全部成绩' });
+  await records.getByRole('button', { name: '清除筛选', exact: true }).click();
+  await records.getByRole('searchbox', { name: '搜索' }).fill(newSong.title);
+  const ult = records.getByRole('row').filter({ has: page.getByText(`ID ${newSong.id}`, { exact: true }) })
+    .filter({ has: page.getByText('ULT', { exact: true }) });
+  await ult.getByText(formatScore(newSong.scores[4]), { exact: true }).waitFor();
+  assert.equal(await ult.locator('[data-label="定数"]').textContent(), newSong.ultConstant);
+  await ult.getByRole('button', { name: `查看歌曲详情：${newSong.title}` }).click();
+  const details = await verifyOpenSongDetails(page);
+  await details.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
+}
+
+async function verifyGroupedRecordsLevels(page: Page) {
+  const records = page.getByRole('region', { name: '全部成绩' });
+  const difficulty = records.getByLabel('难度', { exact: true });
+  const level = records.getByLabel('等级', { exact: true });
+  const constant = records.getByLabel('定数', { exact: true });
+  await records.getByRole('searchbox', { name: '搜索' }).fill('Melodiniq');
+  await difficulty.selectOption('ULT');
+  assert.equal(await level.locator('option[value="16"]').count(), 0);
+  assert.equal(await level.locator('option[value="8+"]').count(), 0);
+  await level.selectOption('15+');
+  await constant.selectOption('16.0');
+  const row = records.getByRole('row').filter({ has: page.getByText('ID 2999', { exact: true }) });
+  await row.waitFor();
+  assert.equal(await row.locator('[data-label="等级"]').textContent(), '16');
+  assert.equal(await row.locator('[data-label="定数"]').textContent(), '16.0');
+  await difficulty.selectOption('BAS');
+  assert.equal(await level.inputValue(), '');
+  assert.equal(await constant.inputValue(), '');
+  assert.equal(await level.locator('option[value="15+"]').count(), 0);
+  assert.equal(await level.locator('option[value="8+"]').count(), 1);
+}
+
+async function verifyNewSongConstantTable(page: Page) {
+  const table = page.getByRole('region', { name: '定数表' });
+  await table.getByRole('button', { name: '展开定数表', exact: true }).click();
+  const difficulty = table.getByLabel('定数表难度', { exact: true });
+  const level = table.getByLabel('定数表等级', { exact: true });
+  const version = table.getByLabel('定数表版本', { exact: true });
+  await difficulty.selectOption('ULT');
+  assert.equal(await level.locator('option[value="16"]').count(), 0);
+  await level.selectOption('15+');
+  await version.selectOption('MATE');
+  const constants = table.getByLabel('定数表定数', { exact: true });
+  assert.deepEqual(await constants.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)), ['', 'all', newSong.ultConstant]);
+  await constants.selectOption(newSong.ultConstant);
+  await table.getByRole('button', { name: '生成定数表', exact: true }).click();
+  const card = table.locator(`[data-chart-key="${newUltKey}"]`);
+  await card.waitFor();
+  assert.equal(await table.locator('[data-chart-key]').count(), 1);
+  assert.equal(await card.getAttribute('data-release-date'), newSong.releaseDate);
+  assert.equal(await card.getAttribute('title'), `${newSong.title} · ULT ${newSong.ultConstant} · ${newSong.releaseDate}`);
+  const cover = card.getByRole('button', { name: `查看歌曲详情：${newSong.title}`, exact: true });
+  const showScores = table.getByRole('button', { name: '显示成绩', exact: true });
+  await cover.click();
+  const coverDetails = await verifyOpenSongDetails(page);
+  await coverDetails.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
+  await coverDetails.waitFor({ state: 'hidden' });
+  assert.equal(await showScores.getAttribute('aria-pressed'), 'false');
+
+  await showScores.click();
+  const score = card.getByText(formatScore(newSong.scores[4]), { exact: true });
+  await score.waitFor();
+  await card.getByText('ALL JUSTICE', { exact: true }).waitFor();
+  await cover.press('Enter');
+  const scoreDetails = await verifyOpenSongDetails(page);
+  await page.keyboard.press('Escape');
+  await scoreDetails.waitFor({ state: 'hidden' });
+  await cover.and(page.locator(':focus')).waitFor({ timeout: 5000 });
+  assert.equal(await showScores.getAttribute('aria-pressed'), 'true');
+  assert.equal(await difficulty.inputValue(), 'ULT');
+  assert.equal(await level.inputValue(), '15+');
+  assert.equal(await version.inputValue(), 'MATE');
+  assert.equal(await constants.inputValue(), newSong.ultConstant);
+  assert.equal(await table.locator('[data-chart-key]').count(), 1);
+  assert(await score.isVisible());
+
+  await version.selectOption('');
+  await difficulty.selectOption('');
+  assert.equal(await level.inputValue(), '15+');
+  await constants.selectOption('all');
+  await table.getByRole('button', { name: '生成定数表', exact: true }).click();
+  await table.locator('[data-constant="16.0"] [data-chart-key="2999:ULT"]').waitFor();
+  assert.deepEqual(await table.locator('[data-constant]').evaluateAll(groups => groups.map(group => group.getAttribute('data-constant'))),
+    ['16.0', '15.8', '15.7', '15.6', '15.5']);
+  await difficulty.selectOption('BAS');
+  assert.equal(await level.inputValue(), '');
+  assert.equal(await constants.inputValue(), '');
+  assert.equal(await level.locator('option[value="15+"]').count(), 0);
+  assert(await constants.locator('option[value="all"]').evaluate(option => (option as HTMLOptionElement).disabled));
+}
+
 try {
   running = await startServer();
   browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? 'chromium' : 'chrome' });
@@ -149,6 +329,19 @@ try {
   const restore = page.waitForEvent('dialog').then(dialog => dialog.accept());
   await Promise.all([restore, chooser.setFiles({ name: 'machun1-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })]);
   await row.getByText(formatScore(score), { exact: true }).waitFor();
+
+  const [sourceChooser] = await Promise.all([
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择 MuNET JSON 文件' }).click(),
+  ]);
+  await sourceChooser.setFiles({ name: 'munet.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+    userMusicDetailList: [{ musicId: Number(basic.id), level: 0, scoreMax: basicScore, isFullCombo: true }],
+  })) });
+  await verifyBasicFilter(page);
+  assert.equal((await workspace(page)).state.scores[basicKey].combo, 'fc');
+  await importNewSong(page);
+  await verifyNewSongDetails(page);
+  await verifyGroupedRecordsLevels(page);
+  await verifyNewSongConstantTable(page);
   assert.deepEqual(unexpected, []);
   await desktop.close();
 
@@ -159,9 +352,16 @@ try {
   const mobile = await openWorkspace(phone, running.origin);
   assert.equal(await phone.getByLabel('导出昵称', { exact: true }).inputValue(), 'SQLite 测试玩家');
   await (await chartRow(phone)).getByText(formatScore(score), { exact: true }).waitFor();
+  await verifyBasicFilter(phone);
+  await verifyNewSongDetails(phone);
+  await verifyGroupedRecordsLevels(phone);
+  await verifyNewSongConstantTable(phone);
   assert.deepEqual((await workspace(phone)).state.nicknameOverrides, legacy.nicknameOverrides);
   assert.deepEqual(mobile.unexpected, []);
-  console.log('PASS: direct desktop and mobile entry, legacy migration, score entry, backup restore, and persistence after local SQLite restart');
+  console.log('PASS: desktop and mobile, legacy migration, score entry, backup restore, BAS file import and filters, and persistence after SQLite restart');
+  console.log('PASS: OTO title/difficulty import of all five new charts, ULT 15.6 and 2026-11-26 in song details and the filtered constant table on desktop and mobile');
+  console.log('PASS: difficulty-specific level options, stale filter reset, and level 16 in the 15+ group on desktop and mobile');
+  console.log('PASS: constant-table cover opens song details by click and keyboard, preserving filters, display mode, and focus on desktop and mobile');
 } finally {
   try {
     await browser?.close();

@@ -59,10 +59,41 @@ export interface RecordsRow {
   record: SingleRating | undefined;
 }
 
-export function getChartLevel(constant: number): string {
-  // Mate display levels split at x.5; integer tenths avoid floating-point edge cases.
-  const tenths = Math.round(constant * 10);
+export function getChartLevel(chart: Pick<CatalogChart, "level" | "constant">): string | null {
+  if (chart.level) return chart.level;
+  if (chart.constant === null) return null;
+  // Old snapshots derived the level at the x.5 boundary.
+  const tenths = Math.round(chart.constant * 10);
   return `${Math.floor(tenths / 10)}${tenths % 10 >= 5 ? "+" : ""}`;
+}
+
+function levelFilterGroup(level: string | null): string | null {
+  return level === "16" ? "15+" : level;
+}
+
+export function getAvailableChartLevels(charts: readonly CatalogChart[], difficulty: Difficulty | "" = ""): string[] {
+  const levels = new Set<string>();
+  for (const chart of charts) {
+    if (difficulty && chart.difficulty !== difficulty) continue;
+    const level = levelFilterGroup(getChartLevel(chart));
+    if (level !== null) levels.add(level);
+  }
+  return [...levels].sort((left, right) =>
+    Number.parseInt(left) - Number.parseInt(right) || Number(left.endsWith("+")) - Number(right.endsWith("+")));
+}
+
+export function resolveChartLevelSelection(charts: readonly CatalogChart[], difficulty: Difficulty | "", level: string): string {
+  const group = levelFilterGroup(level);
+  return group && getAvailableChartLevels(charts, difficulty).includes(group) ? group : "";
+}
+
+type ChartFilters = Pick<RecordsFilters, "difficulty" | "level" | "genre" | "version">;
+
+export function matchesChartFilters(chart: CatalogChart, filters: ChartFilters): boolean {
+  return (!filters.difficulty || chart.difficulty === filters.difficulty)
+    && (!filters.level || levelFilterGroup(getChartLevel(chart)) === levelFilterGroup(filters.level))
+    && (!filters.genre || chart.genre === filters.genre)
+    && (!filters.version || chart.version === filters.version);
 }
 
 export function getRecordsFilterOptions(charts: readonly CatalogChart[]): {
@@ -72,9 +103,8 @@ export function getRecordsFilterOptions(charts: readonly CatalogChart[]): {
   versions: string[];
 } {
   return {
-    levels: [...new Set(charts.map((chart) => getChartLevel(chart.constant)))].sort((left, right) =>
-      Number.parseInt(left) - Number.parseInt(right) || Number(left.endsWith("+")) - Number(right.endsWith("+"))),
-    constants: [...new Set(charts.map((chart) => chart.constant.toFixed(1)))].sort((left, right) => Number(left) - Number(right)),
+    levels: getAvailableChartLevels(charts),
+    constants: getAvailableChartConstants(charts, EMPTY_RECORDS_FILTERS),
     genres: [...new Set(charts.map((chart) => chart.genre))].sort((left, right) => left.localeCompare(right, "en")),
     versions: [...new Set(charts.map((chart) => chart.version))].sort(compareGameVersions),
   };
@@ -83,19 +113,20 @@ export function getRecordsFilterOptions(charts: readonly CatalogChart[]): {
 /** The constant itself is excluded so choosing one value cannot hide the others. */
 export function getAvailableChartConstants(
   charts: readonly CatalogChart[],
-  filters: Pick<RecordsFilters, "difficulty" | "level" | "genre" | "version">,
+  filters: ChartFilters,
 ): string[] {
-  return [...new Set(charts
-    .filter(chart => (!filters.difficulty || chart.difficulty === filters.difficulty)
-      && (!filters.level || getChartLevel(chart.constant) === filters.level)
-      && (!filters.genre || chart.genre === filters.genre)
-      && (!filters.version || chart.version === filters.version))
-    .map(chart => chart.constant.toFixed(1)))].sort((left, right) => Number(left) - Number(right));
+  const constants = new Set<string>();
+  for (const chart of charts) {
+    if (chart.constant !== null && matchesChartFilters(chart, filters)) constants.add(chart.constant.toFixed(1));
+  }
+  return [...constants].sort((left, right) => Number(left) - Number(right));
 }
 
-export function clearUnavailableRecordConstant(charts: readonly CatalogChart[], filters: RecordsFilters): RecordsFilters {
-  return filters.constant && !getAvailableChartConstants(charts, filters).includes(filters.constant)
-    ? { ...filters, constant: "" } : filters;
+export function reconcileRecordsChartFilters(charts: readonly CatalogChart[], filters: RecordsFilters): RecordsFilters {
+  const level = resolveChartLevelSelection(charts, filters.difficulty, filters.level);
+  const next = level === filters.level ? filters : { ...filters, level };
+  return next.constant && !getAvailableChartConstants(charts, next).includes(next.constant)
+    ? { ...next, constant: "" } : next;
 }
 
 function matchesSearch(row: RecordsRow, query: string, nicknameOverrides: Record<string, string[]>): boolean {
@@ -113,14 +144,18 @@ function compareCatalogRows(left: RecordsRow, right: RecordsRow, sort: RecordsSo
   // A missing score is not a zero score and always follows played charts.
   if (Boolean(left.record) !== Boolean(right.record)) return left.record ? -1 : 1;
   if (left.record && right.record) {
-    const ratingDifference = left.record.rating - right.record.rating;
     const scoreDifference = left.record.score - right.record.score;
-    const difference = sort.startsWith("rating-")
-      ? ratingDifference || scoreDifference
-      : scoreDifference || ratingDifference;
-    if (difference) return sort.endsWith("ascending") ? difference : -difference;
+    const ascending = sort.endsWith("ascending");
+    if (sort.startsWith("score-") && scoreDifference) return ascending ? scoreDifference : -scoreDifference;
+    const { rating: leftRating } = left.record;
+    const { rating: rightRating } = right.record;
+    if (leftRating === null && rightRating !== null) return 1;
+    if (leftRating !== null && rightRating === null) return -1;
+    const ratingDifference = leftRating !== null && rightRating !== null ? leftRating - rightRating : 0;
+    const difference = ratingDifference || scoreDifference;
+    if (difference) return ascending ? difference : -difference;
   }
-  return right.chart.constant - left.chart.constant
+  return (right.chart.constant ?? 0) - (left.chart.constant ?? 0)
     || left.chart.title.localeCompare(right.chart.title, "zh-CN")
     || chartKey(left.chart).localeCompare(chartKey(right.chart));
 }
@@ -133,11 +168,8 @@ export function buildRecordsRows(
 ): RecordsRow[] {
   const query = normalizeSearchText(filters.query);
   return charts
-    .filter((chart) => (!filters.difficulty || chart.difficulty === filters.difficulty)
-      && (!filters.level || getChartLevel(chart.constant) === filters.level)
-      && (!filters.constant || chart.constant.toFixed(1) === filters.constant)
-      && (!filters.genre || chart.genre === filters.genre)
-      && (!filters.version || chart.version === filters.version))
+    .filter((chart) => matchesChartFilters(chart, filters)
+      && (!filters.constant || chart.constant?.toFixed(1) === filters.constant))
     .map((chart) => ({ chart, record: scores[chartKey(chart)] }))
     .filter((row) => (filters.source
       ? row.record?.source === filters.source

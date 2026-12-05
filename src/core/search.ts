@@ -35,7 +35,7 @@ export function buildSearchSongs(
   }
   return Array.from(songs.values()).map((song) => ({
     ...song,
-    charts: song.charts.sort((left, right) => right.constant - left.constant),
+    charts: song.charts.sort((left, right) => (right.constant ?? 0) - (left.constant ?? 0)),
   }));
 }
 

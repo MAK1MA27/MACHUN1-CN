@@ -5,7 +5,7 @@ import App from "./App";
 import type { WorkspaceSnapshot } from "./accountTypes";
 import { catalog } from "./core/catalog";
 import { calculateRating } from "./core/rating";
-import type { SingleRating } from "./types";
+import type { CatalogChart } from "./types";
 
 describe("local data toolbar", () => {
   it("shows three ordered actions without expansion, import modes or explanatory content", () => {
@@ -32,11 +32,13 @@ describe("local data toolbar", () => {
 
 describe("workspace B30 display", () => {
   it.each([0, 35])("keeps analysis and exports without an inline card preview for %i records", (count) => {
-    const records: SingleRating[] = catalog.slice(0, count).map((chart, index) => {
+    const eligible = catalog.filter((chart): chart is CatalogChart & { constant: number } =>
+      chart.constant !== null && chart.constant >= 13);
+    const records = eligible.slice(0, count).map((chart, index) => {
       const score = 1_000_000 + index * 123;
       return {
         id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
-        score, rating: calculateRating(score, chart.constant), source: "manual", updatedAt: "2026-11-02T11:00:00Z",
+        score, rating: calculateRating(score, chart.constant), source: "manual" as const, updatedAt: "2026-11-02T11:00:00Z",
       };
     });
     const initial: WorkspaceSnapshot = {

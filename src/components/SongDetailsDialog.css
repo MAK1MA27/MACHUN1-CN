@@ -33,8 +33,6 @@
   border-radius: 50%;
   color: var(--muted);
   background: var(--surface-2);
-  font-size: 24px;
-  line-height: 1;
 }
 .song-details-close:hover {
   background: var(--cyan-soft);
@@ -101,12 +99,23 @@
 .song-details-charts { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
 .song-details-chart {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 56px;
   padding: 12px 18px;
   border-radius: 12px;
   box-shadow: var(--shadow-xs);
+}
+.song-details-bas {
+  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+  border: 1px solid rgba(21, 128, 61, 0.24);
+  color: #14532d;
+}
+.song-details-adv {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1px solid rgba(180, 83, 9, 0.24);
+  color: #78350f;
 }
 .song-details-exp {
   background: linear-gradient(135deg, #fff1f2, #ffe4e6);
@@ -129,6 +138,12 @@
   font-weight: 800;
   letter-spacing: 0.04em;
 }
+.song-details-level {
+  font-family: var(--font-numeric);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .song-details-constant {
   font-family: var(--font-numeric);
   font-size: 1.15rem;
@@ -144,6 +159,8 @@
   text-align: right;
 }
 .song-details-score .score-badges { justify-content: flex-end; margin-top: 5px; }
+.song-details-release-date { flex-basis: 100%; font-size: 0.75rem; font-weight: 600; }
+.song-details-release-date time { font-family: var(--font-numeric); }
 
 .song-details-aliases {
   margin-top: 22px;

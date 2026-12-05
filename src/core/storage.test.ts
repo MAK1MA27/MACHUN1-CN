@@ -3,7 +3,7 @@ import type { LocalState, SingleRating } from "../types";
 import { EMPTY_STATE, parseLocalState, upsertHighScore, correctScore, enterManualScore } from "./storage";
 import { catalog } from "./catalog";
 import { chartKey } from "./b30";
-import { calculateRating } from "./rating";
+import { calculateChartRating } from "./rating";
 
 function rating(score: number): SingleRating {
   return {
@@ -53,7 +53,7 @@ describe("manual score correction", () => {
     const next = enterManualScore(state, chart, "1000000");
     expect(next.scores[chartKey(chart)]).toMatchObject({
       id: chart.id, difficulty: chart.difficulty, score: 1_000_000,
-      rating: calculateRating(1_000_000, chart.constant), source: "manual",
+      rating: calculateChartRating(1_000_000, chart.constant), source: "manual",
     });
     expect(state.scores).toEqual({});
     expect(parseLocalState(JSON.stringify(next))).toEqual(next);

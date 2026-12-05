@@ -46,6 +46,10 @@ export function calculateRating(score: number, chartConstant: number): number {
   return truncateTo4(chartConstant + 2.15);
 }
 
+export function calculateChartRating(score: number, chartConstant: number | null): number | null {
+  return chartConstant === null ? null : calculateRating(score, chartConstant);
+}
+
 export function formatScore(score: number): string {
   return new Intl.NumberFormat("zh-CN").format(score);
 }

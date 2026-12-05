@@ -107,7 +107,7 @@ describe("Otogame browser provider", () => {
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer access-secret");
   });
 
-  it("fetches all retained history pages for EXP/MAS/ULT and confirms the head", async () => {
+  it("fetches all retained history pages for standard charts and confirms the head", async () => {
     const first = Array.from({ length: 20 }, (_, i) => play(`EXP ${i}`, 200 - i, 2));
     const last = [play("MAS played", 100), play("ULT zero", 99, 4, 0), play("Basic", 98, 0)];
     const { session, fetch } = setup((path) => {
@@ -116,10 +116,11 @@ describe("Otogame browser provider", () => {
       return pageReply(page === 1 ? first : last, page, 23);
     });
     const scores = await collectScores(session, identity) as unknown[];
-    expect(scores).toHaveLength(22);
+    expect(scores).toHaveLength(23);
     expect(scores[19]).toEqual({ music: { name: "EXP 19" }, difficulty: 2, score: 1_005_000 });
     expect(scores[20]).toEqual({ music: { name: "MAS played" }, difficulty: 3, score: 1_005_000 });
     expect(scores[21]).toEqual({ music: { name: "ULT zero" }, difficulty: 4, score: 0 });
+    expect(scores[22]).toEqual({ music: { name: "Basic" }, difficulty: 0, score: 1_005_000 });
     const gameCalls = fetch.mock.calls.filter(([url]) => url.includes("/game/"));
     expect(gameCalls.map(([url]) => {
       expect(new URL(url).pathname).toBe("/api/game/chunithm/playlog");
@@ -337,7 +338,7 @@ describe("Otogame browser provider", () => {
       } };
     });
     const scores = await collectScores(session, identity) as unknown[];
-    expect(scores).toHaveLength(759);
+    expect(scores).toHaveLength(1433);
     expect(scores.at(-1)).toEqual({ music: { name: "Synthetic 85-4" }, difficulty: 4, score: 1_005_000 });
     const gameCalls = fetch.mock.calls.filter(([url]) => url.includes("/game/"));
     expect(gameCalls).toHaveLength(86);
@@ -594,14 +595,14 @@ describe("Otogame incremental history", () => {
     expect((await collectChanges(later.session, result.checkpoint)).payload).toHaveLength(2);
   });
 
-  it("anchors on BASIC/ADVANCE/WORLD'S END plays while importing only EXP/MAS/ULT", async () => {
+  it("imports all five standard difficulties and retains WORLD'S END as the history anchor", async () => {
     const checkpoint = await checkpointFor([play("Basic anchor", 100, 0)]);
     const { session } = setup((path) => path.startsWith("game/chunithm/playlog?") ? pageReply([
       play("Worlds end", 200, 5), play("Advance", 190, 1), play("EXP", 180, 2),
-      play("MAS", 170, 3), play("ULT", 160, 4), play("Basic anchor", 100, 0),
+      play("MAS", 170, 3), play("ULT", 160, 4), play("Basic", 150, 0), play("Basic anchor", 100, 0),
     ]) : undefined);
     const result = await collectChanges(session, checkpoint);
-    expect((result.payload as Array<{ difficulty: number }>).map((entry) => entry.difficulty)).toEqual([2, 3, 4]);
+    expect((result.payload as Array<{ difficulty: number }>).map((entry) => entry.difficulty)).toEqual([1, 2, 3, 4, 0]);
     expect(result.checkpoint.timestamp).toBe(200);
   });
 
