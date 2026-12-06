@@ -4,31 +4,21 @@ import { getChartReleaseDate } from './chartReleaseDates';
 import releaseDates from '../data/chart-release-dates.json';
 import sources from '../data/catalog-sources.json';
 
-describe('catalog release-date snapshot', () => {
-  it('covers each scoring chart with a known, date-bounded release', () => {
+describe('落雪国服配信日期', () => {
+  it('覆盖全部已收录的谱面键和已核实的日期', () => {
     expect(Object.keys(releaseDates)).toHaveLength(catalog.length);
-    for (const chart of catalog) {
-      const date = getChartReleaseDate(chart);
+    const dated = catalog.flatMap(chart => getChartReleaseDate(chart) ?? []);
+    expect(dated).toHaveLength(sources.releaseDateMetadata.dated);
+    expect(catalog.length - dated.length).toBe(sources.releaseDateMetadata.unknownDates);
+    for (const date of dated) {
       expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(date! <= sources.date).toBe(true);
+      expect(date <= sources.date).toBe(true);
     }
-    expect(sources.releaseDateMetadata).toMatchObject({ charts: catalog.length, dated: catalog.length, unknownDates: 0, chartDates: 3 });
   });
 
-  it('uses announced ULT dates without changing the original song date', () => {
-    expect(getChartReleaseDate({ id: '2317', difficulty: 'MAS' })).toBe('2023-01-12');
-    expect(getChartReleaseDate({ id: '2317', difficulty: 'ULT' })).toBe('2026-09-25');
-    expect(getChartReleaseDate({ id: '2175', difficulty: 'ULT' })).toBe('2026-10-22');
+  it('保留旧曲和后来新增的 ULT 谱面各自的配信日期', () => {
+    expect(getChartReleaseDate({ id: '6', difficulty: 'MAS' })).toBe('2022-09-08');
+    expect(getChartReleaseDate({ id: '6', difficulty: 'ULT' })).toBe('2024-01-25');
     expect(getChartReleaseDate({ id: 'not-in-catalog', difficulty: 'ULT' })).toBeNull();
-  });
-
-  it('dates all November additions to November 26 and preserves the three verified original debuts', () => {
-    const ids = new Set(sources.snapshotUpdate.addedSongIds);
-    const added = catalog.filter(({ id }) => ids.has(id));
-    expect(added).toHaveLength(37);
-    for (const chart of added) expect(getChartReleaseDate(chart)).toBe('2026-11-26');
-    expect(getChartReleaseDate({ id: '2831', difficulty: 'MAS' })).toBe('2025-07-16');
-    expect(getChartReleaseDate({ id: '2837', difficulty: 'EXP' })).toBe('2025-07-16');
-    expect(getChartReleaseDate({ id: '1061', difficulty: 'BAS' })).toBe('2021-05-13');
   });
 });

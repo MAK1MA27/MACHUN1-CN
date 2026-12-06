@@ -10,19 +10,19 @@ import { loadLocalCatalog, openLocalDatabase } from '../server/db/sqlite';
 import { SqliteSourceStore } from '../server/db/sqliteSourceStore';
 import { createAppServer } from '../server/http';
 import { SourceManager } from '../server/manager';
-import { munetProvider } from '../server/providers/munet';
-import { otogameProvider } from '../server/providers/otogame';
-import { rinProvider } from '../server/providers/rin';
+import { LxnsProvider } from '../server/providers/lxns';
 import { WorkspaceRepository } from '../server/workspace';
 import type { WorkspaceResult, WorkspaceSnapshot } from '../src/accountTypes';
 import { chartKey } from '../src/core/b30';
+import { CATALOG_GAME_VERSION } from '../src/core/catalog';
 import { catalogCoverFilename } from '../src/core/coverUrls';
 import { calculateRating, formatScore } from '../src/core/rating';
 import { STORAGE_KEY } from '../src/core/storage';
 import { DIFFICULTIES } from '../src/types';
 
 const catalog = loadLocalCatalog();
-const chart = catalog.charts[0];
+const chart = catalog.charts.find(item => item.id === '3' && item.difficulty === 'MAS');
+assert(chart);
 const key = chartKey(chart);
 const basic = catalog.charts.find(item => item.id === chart.id && item.difficulty === 'BAS');
 assert(basic?.level && basic.constant !== null);
@@ -32,8 +32,8 @@ const basicScore = 998_765;
 const basicConstant = basic.constant.toFixed(1);
 const basicRating = calculateRating(basicScore, basic.constant).toFixed(4);
 const newSong = {
-  id: '3078', title: '星界のプレアデス', ultConstant: '15.6', releaseDate: '2026-11-26',
-  scores: [990_100, 994_300, 998_900, 1_000_500, 1_007_500],
+  id: '2817', title: 'Unwelcome School', ultConstant: '15.0', releaseDate: '2026-09-10',
+  scores: [1_007_500, 994_300, 1_006_000, 1_000_500, 1_007_500],
 } as const;
 const newUltKey = `${newSong.id}:ULT`;
 const dataDirectory = await mkdtemp(join(tmpdir(), 'machun-smoke-ui-'));
@@ -42,7 +42,7 @@ const coverFilename = catalogCoverFilename(chart.coverUrl);
 assert(coverFilename);
 const coverFile = join(coverDirectory, coverFilename);
 const coverPath = `/api/covers/${coverFilename}`;
-const coverJpeg = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYzLjI0LjEwMAD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAQABADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLAE1/f//Z', 'base64');
+const coverPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGPoavpEEmIY1TCqYfhqAAC4xP4QEdZ8xAAAAABJRU5ErkJggg==', 'base64');
 const allowCoverDownload = Promise.withResolvers<void>();
 let coverFetches = 0;
 const distDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -56,11 +56,19 @@ async function startServer() {
     assert.equal(url, chart.coverUrl);
     coverFetches++;
     await allowCoverDownload.promise;
-    return new Response(new Uint8Array(coverJpeg), { headers: { 'Content-Type': 'image/jpeg' } });
+    return new Response(new Uint8Array(coverPng), { headers: { 'Content-Type': 'image/png' } });
   });
   const manager = new SourceManager({
     store: new SqliteSourceStore(connection.db, dataDirectory),
-    providers: { munet: munetProvider, otogame: otogameProvider, rin: rinProvider },
+    lxns: new LxnsProvider(async (request, init) => {
+      assert.equal(new Headers(init?.headers).get('X-User-Token'), 'smoke-test-token');
+      const path = new URL(String(request)).pathname;
+      const playerPath = '/api/v0/user/chunithm/player';
+      assert(path === playerPath || path === `${playerPath}/scores`);
+      const data = path === playerPath ? { friend_code: 54321, name: '落雪测试玩家' }
+        : [{ id: 3, level_index: 3, score: 1_006_000 }];
+      return Response.json({ success: true, data });
+    }),
   });
   const server = createAppServer({
     catalog, distDirectory, covers, workspace: new WorkspaceRepository(connection.db),
@@ -98,6 +106,9 @@ async function openWorkspace(page: Page, origin: string) {
   page.on('pageerror', error => unexpected.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://assets2.lxns.net' && /^\/chunithm\/trophy\/875[456]\.png$/.test(url.pathname)) {
+      return route.fulfill({ contentType: 'image/png', body: coverPng });
+    }
     if (url.origin !== origin) return route.abort();
     if (url.pathname.startsWith('/api/auth/')) unexpected.push(url.pathname);
     return route.continue();
@@ -136,8 +147,10 @@ async function verifyCoverDownload(page: Page, image: Locator) {
   await page.getByText('封面下载完成，已保存 1/1 张。').waitFor();
   await resumed.getByText('封面下载完成，已保存 1/1 张。').waitFor();
   await resumed.close();
-  assert.deepEqual(await readFile(coverFile), coverJpeg);
-  assert.deepEqual(await (await localResponse).body(), coverJpeg);
+  assert.deepEqual(await readFile(coverFile), coverPng);
+  const downloaded = await localResponse;
+  assert.equal(downloaded.headers()['content-type'], 'image/png');
+  assert.deepEqual(await downloaded.body(), coverPng);
   assert(await image.evaluate(async element => {
     const cover = element as HTMLImageElement;
     await cover.decode();
@@ -148,7 +161,7 @@ async function verifyCoverDownload(page: Page, image: Locator) {
 
 async function chartRow(page: Page) {
   await page.getByRole('button', { name: '展开全部成绩', exact: true }).click();
-  await page.getByRole('searchbox', { name: '搜索' }).fill(chart.id);
+  await page.getByRole('searchbox', { name: '搜索' }).fill(chart.title);
   return page.getByRole('row').filter({ has: page.getByText(`ID ${chart.id}`, { exact: true }) })
     .filter({ has: page.getByText(chart.difficulty, { exact: true }) });
 }
@@ -173,15 +186,16 @@ async function verifyBasicFilter(page: Page) {
 
 async function importNewSong(page: Page) {
   const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择大饼 JSON 文件', exact: true }).click(),
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择落雪 CSV / JSON', exact: true }).click(),
   ]);
   const [response] = await Promise.all([
     page.waitForResponse(res => new URL(res.url()).pathname === '/api/workspace/actions' && res.request().method() === 'POST'),
-    chooser.setFiles({ name: 'oto.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
-      code: 0,
-      data: { base_rating_list: newSong.scores.map((score, difficulty) => ({
-        music: { name: newSong.title }, difficulty, score, ...(difficulty === 4 ? { full_combo: 'alljustice' } : {}),
-      })) },
+    chooser.setFiles({ name: 'chunithm-scores.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      success: true, code: 0,
+      data: newSong.scores.map((score, difficulty) => ({
+        id: newSong.id, level_index: difficulty, score,
+        ...(difficulty === 2 || difficulty === 4 ? { full_combo: 'alljustice' } : {}),
+      })),
     })) }),
   ]);
   assert(response.ok());
@@ -192,11 +206,11 @@ async function importNewSong(page: Page) {
   const saved = (await workspace(page)).state.scores;
   for (const [index, difficulty] of DIFFICULTIES.entries()) {
     const record = saved[`${newSong.id}:${difficulty}`];
-    assert.equal(record?.source, 'otogame');
+    assert.equal(record?.source, 'lxns');
     assert.equal(record.score, newSong.scores[index]);
   }
-  assert.equal(saved[newUltKey].constant, 15.6);
-  assert.equal(saved[newUltKey].rating, 17.6);
+  assert.equal(saved[newUltKey].constant, 15.0);
+  assert.equal(saved[newUltKey].rating, 17.0);
   assert.equal(saved[newUltKey].combo, 'aj');
 }
 
@@ -244,21 +258,21 @@ async function verifyGroupedRecordsLevels(page: Page) {
   const difficulty = records.getByLabel('难度', { exact: true });
   const level = records.getByLabel('等级', { exact: true });
   const constant = records.getByLabel('定数', { exact: true });
-  await records.getByRole('searchbox', { name: '搜索' }).fill('Melodiniq');
+  await records.getByRole('searchbox', { name: '搜索' }).fill(newSong.title);
   await difficulty.selectOption('ULT');
   assert.equal(await level.locator('option[value="16"]').count(), 0);
   assert.equal(await level.locator('option[value="8+"]').count(), 0);
-  await level.selectOption('15+');
-  await constant.selectOption('16.0');
-  const row = records.getByRole('row').filter({ has: page.getByText('ID 2999', { exact: true }) });
+  await level.selectOption('15');
+  await constant.selectOption(newSong.ultConstant);
+  const row = records.getByRole('row').filter({ has: page.getByText(`ID ${newSong.id}`, { exact: true }) });
   await row.waitFor();
-  assert.equal(await row.locator('[data-label="等级"]').textContent(), '16');
-  assert.equal(await row.locator('[data-label="定数"]').textContent(), '16.0');
+  assert.equal(await row.locator('[data-label="等级"]').textContent(), '15');
+  assert.equal(await row.locator('[data-label="定数"]').textContent(), newSong.ultConstant);
   await difficulty.selectOption('BAS');
   assert.equal(await level.inputValue(), '');
   assert.equal(await constant.inputValue(), '');
-  assert.equal(await level.locator('option[value="15+"]').count(), 0);
-  assert.equal(await level.locator('option[value="8+"]').count(), 1);
+  assert.equal(await level.locator('option[value="15"]').count(), 0);
+  assert.equal(await level.locator('option[value="7+"]').count(), 1);
 }
 
 async function verifyNewSongConstantTable(page: Page) {
@@ -269,8 +283,8 @@ async function verifyNewSongConstantTable(page: Page) {
   const version = table.getByLabel('定数表版本', { exact: true });
   await difficulty.selectOption('ULT');
   assert.equal(await level.locator('option[value="16"]').count(), 0);
-  await level.selectOption('15+');
-  await version.selectOption('MATE');
+  await level.selectOption('15');
+  await version.selectOption(CATALOG_GAME_VERSION);
   const constants = table.getByLabel('定数表定数', { exact: true });
   assert.deepEqual(await constants.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)), ['', 'all', newSong.ultConstant]);
   await constants.selectOption(newSong.ultConstant);
@@ -299,20 +313,20 @@ async function verifyNewSongConstantTable(page: Page) {
   await cover.and(page.locator(':focus')).waitFor({ timeout: 5000 });
   assert.equal(await showScores.getAttribute('aria-pressed'), 'true');
   assert.equal(await difficulty.inputValue(), 'ULT');
-  assert.equal(await level.inputValue(), '15+');
-  assert.equal(await version.inputValue(), 'MATE');
+  assert.equal(await level.inputValue(), '15');
+  assert.equal(await version.inputValue(), CATALOG_GAME_VERSION);
   assert.equal(await constants.inputValue(), newSong.ultConstant);
   assert.equal(await table.locator('[data-chart-key]').count(), 1);
   assert(await score.isVisible());
 
   await version.selectOption('');
   await difficulty.selectOption('');
-  assert.equal(await level.inputValue(), '15+');
+  await level.selectOption('15+');
   await constants.selectOption('all');
   await table.getByRole('button', { name: '生成定数表', exact: true }).click();
-  await table.locator('[data-constant="16.0"] [data-chart-key="2999:ULT"]').waitFor();
+  await table.locator('[data-constant="15.7"] [data-chart-key]').first().waitFor();
   assert.deepEqual(await table.locator('[data-constant]').evaluateAll(groups => groups.map(group => group.getAttribute('data-constant'))),
-    ['16.0', '15.8', '15.7', '15.6', '15.5']);
+    ['15.7', '15.6', '15.5']);
   await difficulty.selectOption('BAS');
   assert.equal(await level.inputValue(), '');
   assert.equal(await constants.inputValue(), '');
@@ -320,11 +334,86 @@ async function verifyNewSongConstantTable(page: Page) {
   assert(await constants.locator('option[value="all"]').evaluate(option => (option as HTMLOptionElement).disabled));
 }
 
+async function verifyTitleProgress(page: Page) {
+  const titles = page.getByRole('region', { name: '称号' });
+  await titles.getByRole('button', { name: '展开称号', exact: true }).click();
+  const difficulty = titles.getByLabel('称号难度', { exact: true });
+  const version = titles.getByLabel('称号版本', { exact: true });
+  const plate = titles.getByLabel('称号牌子', { exact: true });
+  assert.deepEqual(await difficulty.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)),
+    ['MAS', 'EXP', 'ADV', 'BAS']);
+  assert.equal(await titles.locator('select').count(), 3);
+  assert.equal(await titles.getByRole('button', { name: /生成|导出|显示成绩/ }).count(), 0);
+  assert.equal(await difficulty.inputValue(), 'MAS');
+  assert.equal(await version.inputValue(), CATALOG_GAME_VERSION);
+  assert.equal(await titles.locator(`[data-chart-key="${newUltKey}"]`).count(), 0);
+
+  async function checkProgress(groupDifficulty: 'MAS' | 'BAS' | 'EXP', expected: number) {
+    const group = titles.locator(`[data-difficulty="${groupDifficulty}"]`);
+    const charts = catalog.charts.filter(chart => chart.difficulty === groupDifficulty && chart.version === CATALOG_GAME_VERSION);
+    const constants = [...new Set(charts.map(chart => chart.constant))]
+      .sort((left, right) => (right ?? 0) - (left ?? 0)).map(constant => constant?.toFixed(1) ?? 'unknown');
+    await group.getByText(`${expected}/${charts.length}`, { exact: true }).waitFor();
+    assert.equal(await group.locator('[data-achieved="true"]').count(), expected);
+    assert.deepEqual(await group.locator('[data-constant]').evaluateAll(items => items.map(item => item.getAttribute('data-constant'))), constants);
+  }
+
+  await titles.locator('.title-plate').getByText('S 及以上', { exact: true }).waitFor();
+  await checkProgress('MAS', 1);
+  const master = titles.locator(`[data-constant="13.7"] [data-chart-key="${newSong.id}:MAS"]`);
+  assert.equal(await master.getAttribute('data-achieved'), 'true');
+  const overlay = master.locator('.title-cover-achieved');
+  assert(await overlay.isVisible());
+  const tint = await overlay.evaluate(element => {
+    const [red, green, blue, alpha] = getComputedStyle(element).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
+    return green > red && green > blue && alpha > 0 && alpha < 1;
+  });
+  assert(tint, 'an achieved chart must show a translucent green overlay');
+  await master.getByRole('button').click();
+  const details = await verifyOpenSongDetails(page);
+  await details.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
+
+  await plate.selectOption('TRIBUTE');
+  await titles.locator('.title-plate').getByText('SSS 及以上', { exact: true }).waitFor();
+  await checkProgress('MAS', 0);
+  assert.equal(await master.getAttribute('data-achieved'), 'false');
+  assert.equal(await overlay.count(), 0);
+  await difficulty.selectOption('BAS');
+  await checkProgress('BAS', 1);
+
+  await plate.selectOption('LEGEND');
+  await titles.locator('.title-plate').getByText('AJ', { exact: true }).waitFor();
+  await checkProgress('BAS', 0);
+  await difficulty.selectOption('EXP');
+  await checkProgress('EXP', 1);
+  assert.equal(await titles.locator(`[data-chart-key="${newSong.id}:EXP"]`).getAttribute('data-achieved'), 'true');
+
+  await version.selectOption('CHUNITHM');
+  assert.equal(await titles.locator(`[data-chart-key="${newSong.id}:EXP"]`).count(), 0);
+  for (const [selection, name, id] of [
+    ['LEGEND', 'Legend of ORIGIN', 8756], ['SPIRIT', 'Spirit of ORIGIN', 8754], ['TRIBUTE', 'Tribute of ORIGIN', 8755],
+  ] as const) {
+    await plate.selectOption(selection);
+    const image = titles.getByRole('img', { name, exact: true });
+    await image.waitFor();
+    assert.equal(await image.getAttribute('src'), `https://assets2.lxns.net/chunithm/trophy/${id}.png`);
+    assert(await image.evaluate(async image => {
+      const preview = image as HTMLImageElement;
+      await preview.decode();
+      return preview.naturalWidth > 0;
+    }));
+  }
+
+  await version.selectOption('PLUS');
+  await titles.locator('.title-plate').getByText('Tribute of ORIGIN PLUS', { exact: true }).waitFor();
+  assert.equal(await titles.locator('.title-plate-preview').count(), 0);
+}
+
 try {
   running = await startServer();
   browser = await chromium.launch({
     channel: existsSync(chromium.executablePath()) ? 'chromium' : 'chrome',
-    args: ['--host-resolver-rules=MAP otoge-db.net ~NOTFOUND'],
+    args: ['--host-resolver-rules=MAP assets2.lxns.net ~NOTFOUND'],
   });
   const clean = await browser.newPage({ baseURL: running.origin });
   const cleanStart = await openWorkspace(clean, running.origin);
@@ -340,11 +429,12 @@ try {
   assert(migrated.legacyMigrated);
   assert.deepEqual(migrated.state.nicknameOverrides, legacy.nicknameOverrides);
   await page.getByRole('button', { name: '展开成绩来源' }).click();
-  for (const source of ['munet', 'rin', 'otogame']) {
-    const card = page.locator(`.source-card.${source}`);
-    await card.getByText('未绑定', { exact: true }).waitFor();
-    assert(await card.getByRole('button', { name: '绑定账号', exact: true }).isEnabled());
-  }
+  const cards = page.locator('.source-card');
+  assert.equal(await cards.count(), 1);
+  const card = cards.locator('h3');
+  assert.equal(await card.textContent(), '国服 · 落雪');
+  await cards.getByText('未绑定', { exact: true }).waitFor();
+  assert(await cards.getByRole('button', { name: '保存 Token', exact: true }).isDisabled());
 
   const row = await chartRow(page);
   await page.getByRole('button', { name: '显示未游玩谱面' }).click();
@@ -380,18 +470,26 @@ try {
   await Promise.all([restore, chooser.setFiles({ name: 'machun1-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })]);
   await row.getByText(formatScore(score), { exact: true }).waitFor();
 
+  await cards.getByLabel('个人 API Token', { exact: true }).fill('smoke-test-token');
+  await cards.getByRole('button', { name: '保存 Token', exact: true }).click();
+  await cards.getByText('落雪测试玩家', { exact: true }).waitFor();
+  await cards.getByRole('button', { name: '同步成绩', exact: true }).click();
+  await row.getByText(formatScore(1_006_000), { exact: true }).waitFor();
+  assert.equal((await workspace(page)).state.scores[key].source, 'lxns');
+
   const [sourceChooser] = await Promise.all([
-    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择 MuNET JSON 文件' }).click(),
+    page.waitForEvent('filechooser'), page.getByRole('button', { name: '选择落雪 CSV / JSON' }).click(),
   ]);
-  await sourceChooser.setFiles({ name: 'munet.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
-    userMusicDetailList: [{ musicId: Number(basic.id), level: 0, scoreMax: basicScore, isFullCombo: true }],
-  })) });
+  await sourceChooser.setFiles({ name: 'scores.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    `id,level_index,score,combo\n${basic.id},0,${basicScore},fc`,
+  ) });
   await verifyBasicFilter(page);
   assert.equal((await workspace(page)).state.scores[basicKey].combo, 'fc');
   await importNewSong(page);
   await verifyNewSongDetails(page);
   await verifyGroupedRecordsLevels(page);
   await verifyNewSongConstantTable(page);
+  await verifyTitleProgress(page);
   assert.deepEqual(unexpected, []);
   await desktop.close();
 
@@ -403,20 +501,24 @@ try {
   assert.equal(await phone.getByLabel('导出昵称', { exact: true }).inputValue(), 'SQLite 测试玩家');
   const cachedCover = await phone.request.get(coverPath, { maxRedirects: 0 });
   assert.equal(cachedCover.status(), 200);
-  assert.deepEqual(await cachedCover.body(), coverJpeg);
+  assert.deepEqual(await cachedCover.body(), coverPng);
   assert.equal(coverFetches, 1);
-  await (await chartRow(phone)).getByText(formatScore(score), { exact: true }).waitFor();
+  await (await chartRow(phone)).getByText(formatScore(1_006_000), { exact: true }).waitFor();
+  await phone.getByRole('button', { name: '展开成绩来源' }).click();
+  await phone.getByText('落雪测试玩家', { exact: true }).waitFor();
   await verifyBasicFilter(phone);
   await verifyNewSongDetails(phone);
   await verifyGroupedRecordsLevels(phone);
   await verifyNewSongConstantTable(phone);
+  await verifyTitleProgress(phone);
   assert.deepEqual((await workspace(phone)).state.nicknameOverrides, legacy.nicknameOverrides);
   assert.deepEqual(mobile.unexpected, []);
   console.log('PASS: desktop and mobile, legacy migration, score entry, backup restore, BAS file import and filters, and persistence after SQLite restart');
-  console.log('PASS: OTO title/difficulty import of all five new charts, ULT 15.6 and 2026-11-26 in song details and the filtered constant table on desktop and mobile');
-  console.log('PASS: difficulty-specific level options, stale filter reset, and level 16 in the 15+ group on desktop and mobile');
+  console.log('PASS: LXNS token binding, score sync and JSON import of all five chart difficulties, including ULT 15.0 with its release date');
+  console.log('PASS: difficulty-specific level options, stale filter reset and current 15+ constants on desktop and mobile');
   console.log('PASS: constant-table cover opens song details by click and keyboard, preserving filters, display mode, and focus on desktop and mobile');
-  console.log('PASS: cover download progress resumes on an open page, an existing image reloads from disk, and the JPEG survives a service restart');
+  console.log('PASS: title defaults, constant groups, per-difficulty progress, official previews and cover overlay on desktop and mobile');
+  console.log('PASS: cover download progress resumes on an open page, an existing image reloads from disk, and the PNG survives a service restart');
 } finally {
   allowCoverDownload.resolve();
   try {

@@ -6,7 +6,7 @@
   .panel, .source-tools-content, .b30-section, .records-section { min-width: 0; padding: 16px; }
   .source-card, .source-sync-controls, .source-identity { min-width: 0; }
   .source-connection-heading { flex-wrap: wrap; }
-  .source-identity, .source-sync-note, .source-sync-error { overflow-wrap: anywhere; }
+  .source-identity, .source-sync-error { overflow-wrap: anywhere; }
   .source-actions { flex-wrap: wrap; }
   .source-actions button, .source-actions a { min-height: 44px; }
   .source-sync-actions button { flex: 1 1 auto; }

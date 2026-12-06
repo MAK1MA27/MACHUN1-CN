@@ -1,9 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
-import { SYNC_SOURCES } from "../src/syncTypes";
+import { SYNC_SOURCE } from "../src/syncTypes";
 import type { CoverCache } from "./coverCache";
-import type { ExternalScoreSource } from "../src/core/sources";
 import type { SourceManager } from "./manager";
 import { safeError } from "./manager";
 import { SyncError } from "./provider";
@@ -91,14 +90,14 @@ export function createAppServer(options: HttpOptions) {
           json(response, status.state === "downloading" ? 202 : 200, status);
           return;
         }
-        const filename = /^\/api\/covers\/([A-Za-z0-9_-]+\.jpg)$/.exec(path)?.[1];
+        const filename = /^\/api\/covers\/([A-Za-z0-9_-]+\.jpg|\d+\.png)$/.exec(path)?.[1];
         if (!filename) throw new SyncError("NOT_FOUND", "封面不存在。", 404);
         if (method !== "GET" && method !== "HEAD") throw new SyncError("METHOD_NOT_ALLOWED", "不支持该请求方法。", 405);
         const cover = await options.covers.lookup(filename);
         if (!cover) throw new SyncError("NOT_FOUND", "封面不存在。", 404);
         const headers = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
         if (cover.data) {
-          response.writeHead(200, { ...headers, "Content-Type": "image/jpeg", "Content-Length": cover.data.length, "Cache-Control": "private, max-age=86400" });
+          response.writeHead(200, { ...headers, "Content-Type": filename.endsWith(".png") ? "image/png" : "image/jpeg", "Content-Length": cover.data.length, "Cache-Control": "private, max-age=86400" });
           response.end(method === "HEAD" ? undefined : cover.data);
         } else {
           response.writeHead(302, { ...headers, Location: cover.url, "Cache-Control": "no-store" });
@@ -127,26 +126,25 @@ export function createAppServer(options: HttpOptions) {
         return;
       }
       const match = /^\/api\/sources\/([^/]+)\/(bind|binding|sync)$/.exec(path);
-      if (!match || !(SYNC_SOURCES as readonly string[]).includes(match[1])) throw new SyncError("NOT_FOUND", "接口不存在。", 404);
-      const [, rawSource, action] = match;
+      if (!match || match[1] !== SYNC_SOURCE) throw new SyncError("NOT_FOUND", "接口不存在。", 404);
+      const [, , action] = match;
       if ((action === "binding" && method !== "DELETE") || (action !== "binding" && method !== "POST")) {
         throw new SyncError("METHOD_NOT_ALLOWED", "不支持该请求方法。", 405);
       }
       write();
       const input = await body(request);
       const manager = await options.manager();
-      const source = rawSource as ExternalScoreSource;
       if (action === "bind") {
         if (input.token !== undefined && typeof input.token !== "string") throw new SyncError("INVALID_REQUEST", "Token 格式无效。", 400);
-        const connection = await manager.bind(source, input.token as string | undefined);
-        json(response, source === "lxns" ? 200 : 202, { connection });
+        const connection = await manager.bind(input.token as string | undefined);
+        json(response, 200, { connection });
       } else if (action === "binding") {
-        json(response, 200, { connection: await manager.unbind(source) });
+        json(response, 200, { connection: await manager.unbind() });
       } else {
-        if (Object.keys(input).some(key => key !== "full") || (input.full !== undefined && (typeof input.full !== "boolean" || source !== "otogame"))) {
+        if (Object.keys(input).length > 0) {
           throw new SyncError("INVALID_REQUEST", "同步参数无效。", 400);
         }
-        const result = input.full === undefined ? await manager.sync(source) : await manager.sync(source, { full: input.full });
+        const result = await manager.sync();
         const workspace = await options.workspace.mergeSync(result);
         json(response, 200, { ...result, report: workspace.report ?? result.report, workspace });
       }

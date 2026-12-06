@@ -2,19 +2,13 @@ import type { WorkspaceSnapshot } from "./accountTypes";
 import type { SingleRating } from "./types";
 import type { ExternalScoreSource, SourceImportReport } from "./core/sources";
 
-export const SYNC_SOURCES = ["munet", "rin", "otogame", "lxns"] as const;
-export type BrowserSource = Exclude<ExternalScoreSource, "lxns">;
+export const SYNC_SOURCE = "lxns";
 export type ConnectionStatus = "unbound" | "binding" | "ready" | "syncing" | "auth_required" | "error";
 
 export interface SourceIdentity {
   id: string;
   label: string;
   cardId?: string;
-}
-
-export interface SyncProgress {
-  completedPages: number;
-  retryAt: string | null;
 }
 
 export interface SourceConnection {
@@ -25,7 +19,6 @@ export interface SourceConnection {
   lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   error: string | null;
-  progress?: SyncProgress;
 }
 
 export interface SyncResult {
@@ -34,10 +27,6 @@ export interface SyncResult {
   records: SingleRating[];
   report: SourceImportReport;
   connection: SourceConnection;
-}
-
-export interface SyncOptions {
-  full?: boolean;
 }
 
 export interface ApiError {

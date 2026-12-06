@@ -4,10 +4,10 @@ import { catalogByKey } from '../src/core/catalog';
 import { calculateChartRating } from '../src/core/rating';
 import { chartKey } from '../src/core/b30';
 import { enterManualScore, EMPTY_STATE, parseLocalState } from '../src/core/storage';
-import { importSourceFile, type ExternalScoreSource, type SourceImportReport } from '../src/core/sources';
+import { importSourceFile, type SourceImportReport } from '../src/core/sources';
 import { importBackup } from '../src/core/backup';
 import { mergeSyncResult } from '../src/core/sync';
-import { SYNC_SOURCES, type SyncResult } from '../src/syncTypes';
+import { SYNC_SOURCE, type SyncResult } from '../src/syncTypes';
 import type { LocalState, SingleRating } from '../src/types';
 import type { WorkspaceSnapshot, WorkspaceResult } from '../src/accountTypes';
 import { SyncError } from './provider';
@@ -110,7 +110,7 @@ export class WorkspaceRepository {
   }
 
   async action(input: Record<string, unknown>): Promise<WorkspaceResult> {
-    if (input.type === 'import' && Object.keys(input).some(key => !['type', 'source', 'raw', 'filename'].includes(key))) invalid();
+    if (input.type === 'import' && (input.source !== SYNC_SOURCE || Object.keys(input).some(key => !['type', 'source', 'raw', 'filename'].includes(key)))) invalid();
     return this.change(state => {
       switch (input.type) {
         case 'manual': {
@@ -143,8 +143,8 @@ export class WorkspaceRepository {
           return { state, notice: '个人别名已保存。' };
         }
         case 'import': {
-          if (!SYNC_SOURCES.includes(input.source as ExternalScoreSource) || typeof input.raw !== 'string' || Buffer.byteLength(input.raw) > 10 * 1024 * 1024 || typeof input.filename !== 'string' || input.filename.length > 512) invalid();
-          const result = importSourceFile(input.raw, input.source as ExternalScoreSource, state, catalogByKey, input.filename);
+          if (input.source !== SYNC_SOURCE || typeof input.raw !== 'string' || Buffer.byteLength(input.raw) > 10 * 1024 * 1024 || typeof input.filename !== 'string' || input.filename.length > 512) invalid();
+          const result = importSourceFile(input.raw, input.source, state, catalogByKey, input.filename);
           return { state: result.state, report: result.report, notice: `导入完成：新增 ${result.report.importedScores}，更新 ${result.report.updatedScores}，跳过 ${result.report.skippedScores + result.report.invalidEntries + result.report.unknownCharts}。` };
         }
         case 'backup': {

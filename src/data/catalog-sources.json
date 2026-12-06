@@ -1,92 +1,19 @@
 {
-  "date": "2026-12-05",
-  "upstreamCommit": "257be6bc631b09e2d89cd51a1445af95ccd756d8",
-  "official": "https://chunithm.sega.jp/storage/json/music.json",
-  "officialAnnouncements": [
-    "https://info-chunithm.sega.jp/12719/",
-    "https://info-chunithm.sega.jp/12754/",
-    "https://info-chunithm.sega.jp/12764/",
-    "https://info-chunithm.sega.jp/12772/",
-    "https://info-chunithm.sega.jp/13029/",
-    "https://info-chunithm.sega.jp/13037/",
-    "https://info-chunithm.sega.jp/13043/",
-    "https://info-chunithm.sega.jp/13050/",
-    "https://info-chunithm.sega.jp/13060/",
-    "https://x.com/chunithm/status/2125774053009129565"
-  ],
-  "upstream": "https://github.com/zvuc/otoge-db",
-  "upstreamSnapshot": "https://raw.githubusercontent.com/zvuc/otoge-db/257be6bc631b09e2d89cd51a1445af95ccd756d8/chunithm/data/music-ex.json",
-  "constantSupplement": "用户提供的 10/8 Mate ep. IV 定数表",
-  "supplementSha256": "119293dd3e361778bf94f2c90dd1f792714a17f7a703bd1b9bfa5ca8a5acddcb",
-  "upstreamCommittedAt": "2026-11-26T15:01:25Z",
-  "upstreamSha256": "5f84a25a838ee19ffc1b5f70915f6982e5591048cf4afbf32953a7ff22e423ce",
-  "officialSnapshot": "https://raw.githubusercontent.com/zvuc/otoge-db/257be6bc631b09e2d89cd51a1445af95ccd756d8/chunithm/data/music.json",
-  "officialSnapshotSha256": "4d65c4b8d3b16c02991938fbe8461b86982a7675cd3f10f5df51f67f9255c14c",
-  "officialLiveCheckedAt": "2026-12-06",
-  "chartReleaseDates": {
-    "2175:ULT": {
-      "date": "2026-10-22",
-      "source": "https://info-chunithm.sega.jp/12772/"
-    },
-    "2317:ULT": {
-      "date": "2026-09-25",
-      "source": "https://info-chunithm.sega.jp/12719/"
-    },
-    "3078:ULT": {
-      "date": "2026-11-26",
-      "source": "https://x.com/chunithm/status/2125774053009129565"
-    }
-  },
-  "constantSupplementPolicy": "优先使用已确认的上游定数、用户补充和有效旧定数。对应快照的核实定数及低等级规则见定数补充记录。仍未知的定数和 BPM 记为 null，未知物量记为 0。",
-  "versionAudit": {
-    "checkedAt": "2026-11-01",
-    "policy": "按歌曲首次登场版本关联全部难度；官方曲库核对编号与曲名，固定 OTOGE DB 快照核对版本，官方 Mate 升级公告核实 Linked VERSE 三曲早于 Mate。",
-    "comparedCharts": 1522,
-    "comparedSongs": 1255,
-    "upstreamSnapshot": "https://raw.githubusercontent.com/zvuc/otoge-db/a5b5b3be40659adb16f9aae7079a483946cbfc99/chunithm/data/music-ex.json",
-    "upstreamSha256": "414dac0f55a82ac97198a1075ab2a381dd773bdb6f9ac232a71c8dca68c6ccde",
-    "officialSource": "https://info-chunithm.sega.jp/12026/",
-    "correctedCharts": 7,
-    "corrections": [
-      {
-        "id": "2967",
-        "title": "YOUNITHM",
-        "version": "X-VERSE-X",
-        "previousVersion": "MATE"
-      },
-      {
-        "id": "2999",
-        "title": "Melodiniq",
-        "version": "X-VERSE-X",
-        "previousVersion": "MATE"
-      },
-      {
-        "id": "3000",
-        "title": "Linked Tune",
-        "version": "X-VERSE-X",
-        "previousVersion": "MATE"
-      }
-    ],
-    "remainingDifferences": 0
-  },
-  "releaseDateMetadata": {
-    "charts": 6958,
-    "dated": 6958,
-    "chartDates": 3,
-    "songDates": 6955,
-    "preservedDates": 0,
-    "unknownDates": 0,
-    "upstreamSha256": "5f84a25a838ee19ffc1b5f70915f6982e5591048cf4afbf32953a7ff22e423ce",
-    "policy": "明确的谱面上线日期优先，其次采用核实的歌曲首发日和上游首发日。通常开放和 date_updated 不作为首次上线。缺失来源时保留有效旧日期，其余记为 null。"
-  },
+  "date": "2026-12-06",
+  "version": "LXNS-CN-24000-2026-12-06",
+  "gameVersion": 24000,
+  "versionName": "X-VERSE",
+  "gameTitle": "中二节奏 2027",
+  "cutoffTimeZone": "Asia/Shanghai",
   "coverage": {
-    "expectedCharts": 6958,
+    "songs": 1414,
+    "expectedCharts": 5738,
     "chartsByDifficulty": {
-      "BAS": 1711,
-      "ADV": 1711,
-      "EXP": 1711,
-      "MAS": 1711,
-      "ULT": 114
+      "BAS": 1414,
+      "ADV": 1414,
+      "EXP": 1414,
+      "MAS": 1414,
+      "ULT": 82
     },
     "unknownConstantsByDifficulty": {
       "BAS": 0,
@@ -95,99 +22,17 @@
       "MAS": 0,
       "ULT": 0
     },
-    "missingOfficialKeys": [],
-    "additionalPublishedKeys": [
-      "3078:ULT"
-    ],
-    "retainedKeys": [],
-    "missingUpstreamSongIds": [],
-    "unknownVersionSongIds": []
+    "futureCharts": 0,
+    "worldsEndCharts": 52,
+    "disabledCharts": 0
   },
-  "constantAudit": {
-    "supplement": "catalog-constant-supplements.json",
-    "verifiedOn": "2026-12-06",
-    "officialLevelRule": 4130,
-    "mateTable": 450
+  "releaseDateMetadata": {
+    "charts": 5738,
+    "dated": 5738,
+    "unknownDates": 0
   },
-  "officialLiveSha256": "1f683580c2ecb033e7a65c0e60f876a1b44f0c21f81155f3e6b8929e7f05b972",
-  "officialLiveSemanticMatch": true,
-  "cutoffTimeZone": "Asia/Tokyo",
-  "snapshotUpdate": {
-    "previousDate": "2026-11-01",
-    "firstPlayableDate": "2026-11-26",
-    "addedSongIds": [
-      "3018",
-      "3076",
-      "3077",
-      "3078",
-      "3080",
-      "3081",
-      "3082",
-      "3083",
-      "3084"
-    ],
-    "addedChartsByDifficulty": {
-      "BAS": 9,
-      "ADV": 9,
-      "EXP": 9,
-      "MAS": 9,
-      "ULT": 1
-    },
-    "olderSongNewCharts": [],
-    "constantCrossCheck": {
-      "fixedLowLevelRule": 19,
-      "cn10Mate": 18,
-      "confirmedInChuniSupport": 37
-    }
-  },
-  "songReleaseDates": {
-    "1061": {
-      "date": "2021-05-13",
-      "source": "https://chunithm.sega.jp/news/2021-05-13/"
-    },
-    "2831": {
-      "date": "2025-07-16",
-      "source": "https://info-chunithm.sega.jp/10025/"
-    },
-    "2837": {
-      "date": "2025-07-16",
-      "source": "https://info-chunithm.sega.jp/10025/"
-    },
-    "3018": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13043/"
-    },
-    "3076": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13050/"
-    },
-    "3077": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13050/"
-    },
-    "3078": {
-      "date": "2026-11-26",
-      "source": "https://x.com/chunithm/status/2125774053009129565"
-    },
-    "3080": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13060/"
-    },
-    "3081": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13060/"
-    },
-    "3082": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13060/"
-    },
-    "3083": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13060/"
-    },
-    "3084": {
-      "date": "2026-11-26",
-      "source": "https://info-chunithm.sega.jp/13060/"
-    }
-  }
+  "songsUrl": "https://maimai.lxns.net/api/v0/chunithm/song/list?version=24000&notes=true",
+  "songsSha256": "e4a9be39357ed166d4cecf18b1333dd3ccb29524551c24463d8c16c5dd1afefa",
+  "aliasesUrl": "https://maimai.lxns.net/api/v0/chunithm/alias/list",
+  "aliasesSha256": "a6e01c4cbea1edf97c0d528607a190808ee863b31dee99782adf0df49e0f2327"
 }

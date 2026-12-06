@@ -246,6 +246,13 @@ export function importSourceJson(
   } catch {
     throw new Error("导入文件不是有效的 JSON");
   }
+  if (source === "lxns" && !Array.isArray(payload)) {
+    const envelope = payload as { success?: boolean; data?: unknown } | null;
+    if (envelope?.success === false || !Array.isArray(envelope?.data)) {
+      throw new Error("请选择落雪导出的个人成绩 JSON");
+    }
+    payload = envelope.data;
+  }
   return importSourcePayload(payload, source, current, charts);
 }
 
@@ -312,36 +319,4 @@ export function importSourceFile(
     return importSourcePayload(parseCsv(raw), source, current, charts);
   }
   return importSourceJson(raw, source, current, charts);
-}
-
-const LXNS_SCORES_URL = "https://maimai.lxns.net/api/v0/user/chunithm/player/scores";
-
-export async function fetchLxnsScores(
-  token: string,
-  fetcher: typeof fetch = fetch,
-): Promise<unknown> {
-  const normalizedToken = token.trim();
-  if (!normalizedToken) throw new Error("请输入落雪个人 API Token");
-  const response = await fetcher(LXNS_SCORES_URL, {
-    headers: {
-      Accept: "application/json",
-      "X-User-Token": normalizedToken,
-    },
-  });
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error(`落雪接口返回了无效数据（HTTP ${response.status}）`);
-  }
-  const envelope = payload && typeof payload === "object" ? payload as Record<string, unknown> : null;
-  if (!response.ok || envelope?.success === false) {
-    const message = typeof envelope?.message === "string"
-      ? envelope.message
-      : typeof envelope?.code === "number"
-        ? `错误码 ${envelope.code}`
-        : `HTTP ${response.status}`;
-    throw new Error(`落雪同步失败：${message}`);
-  }
-  return payload;
 }

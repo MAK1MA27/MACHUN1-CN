@@ -109,7 +109,7 @@ describe("records section", () => {
   });
 
   it("shows difficulty, display level, and constant in separate cells", () => {
-    const chart = catalog.find((entry) => entry.constant === 13.5)!;
+    const chart = catalog.find((entry) => entry.id === "53" && entry.difficulty === "MAS")!;
     const html = renderRecords([{
       id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
       score: 1_000_000, rating: 14.5, source: "munet", updatedAt: "2026-10-05T00:00:00Z",
@@ -154,35 +154,45 @@ describe("records section", () => {
     expect(columns.join("")).not.toContain("清除筛选");
   });
 
-  it("offers levels for the chosen difficulty and keeps official Lv. 16 on rows grouped under 15+", () => {
+  it("offers levels for the chosen difficulty and shows matching national-server rows", () => {
     renderState.filters = { difficulty: "BAS" };
     const basicLevels = selectOptions(renderRecords(), "等级");
     expect(basicLevels).toContain("1");
-    expect(basicLevels).not.toContain("15+");
+    expect(basicLevels).not.toContain("15");
 
-    renderState.filters = { difficulty: "ULT", level: "15+", constant: "16.0", includeUnplayed: true };
+    renderState.filters = { difficulty: "ULT", level: "15", constant: "15.4", includeUnplayed: true };
     const html = renderRecords();
     const ultimateLevels = selectOptions(html, "等级");
-    expect(ultimateLevels).toContain("15+");
+    expect(ultimateLevels).toContain("15");
     expect(ultimateLevels).not.toContain("1");
-    expect(ultimateLevels).not.toContain("16");
-    expect(html).toContain('aria-label="查看歌曲详情：Melodiniq"');
-    expect(html).toContain('data-label="等级">16</td><td class="records-constant-cell" data-label="定数">16.0</td>');
+    expect(html).toContain('aria-label="查看歌曲详情：Aleph-0"');
+    expect(html).toContain('data-label="等级">15</td><td class="records-constant-cell" data-label="定数">15.4</td>');
   });
 
-  it("restricts constant options to existing difficulty and metadata combinations instead of the whole level range", () => {
+  it("restricts constant options to existing difficulty and metadata combinations", () => {
     const constants = () => selectOptions(renderRecords(), "定数");
-    renderState.filters = { difficulty: "ULT", level: "15+" };
-    expect(constants()).toEqual(["", "15.6", "15.8", "16.0"]);
-    renderState.filters = { difficulty: "EXP", level: "15+" };
+    renderState.filters = { difficulty: "ULT", level: "15" };
+    expect(constants()).toEqual(["", "15.0", "15.1", "15.2", "15.3", "15.4"]);
+    renderState.filters = { difficulty: "EXP", level: "15" };
     expect(constants()).toEqual([""]);
-    const actual = catalog.find(chart => chart.difficulty === "ULT" && chart.constant === 15.8)!;
-    renderState.filters = { difficulty: "ULT", level: "15+", genre: actual.genre, version: actual.version };
-    expect(constants()).toEqual(["", "15.8", "16.0"]);
-    renderState.filters = { ...renderState.filters, version: "MATE" };
-    expect(constants()).toEqual(["", "15.6"]);
+    renderState.filters = { difficulty: "ULT", level: "15", genre: "其他游戏", version: "AIR" };
+    expect(constants()).toEqual(["", "15.1", "15.2"]);
+    renderState.filters = { ...renderState.filters, version: "X-VERSE" };
+    expect(constants()).toEqual(["", "15.0"]);
     renderState.filters = { ...renderState.filters, version: "NO_SUCH_VERSION" };
     expect(constants()).toEqual([""]);
+  });
+
+  it("offers LXNS and manual sources plus sources in historical records", () => {
+    expect(selectOptions(renderRecords(), "成绩来源")).toEqual(["", "manual", "lxns"]);
+    const chart = catalog[0];
+    const legacy: SingleRating = {
+      id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
+      score: 1_000_000, rating: 14.5, source: "rin", updatedAt: "2026-10-05T00:00:00Z",
+    };
+    expect(selectOptions(renderRecords([legacy]), "成绩来源")).toEqual(["", "manual", "rin", "lxns"]);
+    renderState.filters = { source: "rin" };
+    expect(selectOptions(renderRecords(), "成绩来源")).toEqual(["", "manual", "rin", "lxns"]);
   });
 
   it("keeps ten catalog columns without a rank column or constant sort", () => {

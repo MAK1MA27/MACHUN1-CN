@@ -4,9 +4,10 @@ import { SCORE_SOURCE_LABELS } from "./sources";
 import { scoreGrade } from "./rating";
 import { CHAIN_LABELS, CLEAR_LABELS, COMBO_DESCRIPTIONS, mergeScoreAchievements } from "./scoreAchievements";
 import { downloadBlob } from "./fileDelivery";
-import { drawMateLogo, loadMateLogo } from "./exportBrand";
+import { drawExportBrand } from "./exportBrand";
 import { coverImageUrl } from "./coverUrls";
 import { GAME_VERSION_ORDER } from "./recordsView";
+import { CATALOG_GAME_VERSION } from "./catalog";
 
 export interface B30ExportSlot extends ScoreAchievements {
   rank: number;
@@ -53,7 +54,8 @@ export interface B50Export {
   new20: Array<B30ExportSlot | null>;
 }
 
-const B50_OLD_VERSIONS = new Set<string>(GAME_VERSION_ORDER.slice(0, GAME_VERSION_ORDER.indexOf("MATE")));
+const currentGameVersionIndex = GAME_VERSION_ORDER.findIndex(version => version === CATALOG_GAME_VERSION);
+const B50_OLD_VERSIONS = new Set<string>(GAME_VERSION_ORDER.slice(0, Math.max(0, currentGameVersionIndex)));
 
 export function createB50Export(
   scores: Iterable<SingleRating>,
@@ -61,28 +63,25 @@ export function createB50Export(
   catalogVersion: string,
   exportedAt = new Date().toISOString(),
 ): B50Export {
-  const known = new Map<string, RankedScore>();
+  const old = new Map<string, RankedScore>();
+  const fresh = new Map<string, RankedScore>();
   for (const record of scores) {
     if (!isRankedScore(record)) continue;
     const key = chartKey(record);
-    const version = charts.get(key)?.version.normalize("NFKC").trim().toUpperCase();
-    // An absent chart or unknown/future version cannot establish an OLD/NEW boundary.
-    if (!version || (version !== "MATE" && !B50_OLD_VERSIONS.has(version))) continue;
-    const previous = known.get(key);
-    if (!previous) known.set(key, record);
+    const chart = charts.get(key);
+    if (!chart) continue;
+    const version = chart.version.normalize("NFKC").trim().toUpperCase();
+    if (version !== CATALOG_GAME_VERSION && !B50_OLD_VERSIONS.has(version)) continue;
+    const group = version === CATALOG_GAME_VERSION ? fresh : old;
+    const previous = group.get(key);
+    if (!previous) group.set(key, record);
     else {
       const best = compareRatings(record, previous) < 0 ? record : previous;
-      known.set(key, { ...best, ...mergeScoreAchievements(previous, record) });
+      group.set(key, { ...best, ...mergeScoreAchievements(previous, record) });
     }
   }
-  const old: RankedScore[] = [];
-  const fresh: RankedScore[] = [];
-  for (const record of known.values()) {
-    const version = charts.get(chartKey(record))!.version.normalize("NFKC").trim().toUpperCase();
-    (version === "MATE" ? fresh : old).push(record);
-  }
-  const oldRanked = old.sort(compareRatings).slice(0, 30);
-  const newRanked = fresh.sort(compareRatings).slice(0, 20);
+  const oldRanked = [...old.values()].sort(compareRatings).slice(0, 30);
+  const newRanked = [...fresh.values()].sort(compareRatings).slice(0, 20);
   const slots = (records: RankedScore[], count: number): Array<B30ExportSlot | null> => Array.from({ length: count }, (_, index) => {
     const record = records[index];
     return record ? { rank: index + 1, id: record.id, title: record.title, difficulty: record.difficulty,
@@ -632,10 +631,7 @@ export async function generateB30Png(data: B30ExportV3 | B30CandidatesExport | A
 
   const context = canvas.getContext("2d");
   if (!context) throw new Error("当前浏览器不支持 Canvas 图片导出");
-  const [covers, logo] = await Promise.all([
-    loadCoverImages(slots.flatMap((slot) => (slot?.coverUrl ? [slot.coverUrl] : []))),
-    loadMateLogo(),
-  ]);
+  const covers = await loadCoverImages(slots.flatMap((slot) => (slot?.coverUrl ? [slot.coverUrl] : [])));
 
   const canvasBg = context.createLinearGradient(0, 0, width, height);
   canvasBg.addColorStop(0, "#f6f8ff");
@@ -654,8 +650,8 @@ export async function generateB30Png(data: B30ExportV3 | B30CandidatesExport | A
 
   context.textAlign = "left";
   context.fillStyle = "#0f172a";
-  const logoWidth = drawMateLogo(context, logo, margin, 20, 84);
-  const nicknameX = margin + logoWidth + 28;
+  const brandWidth = drawExportBrand(context, margin, 20, 84);
+  const nicknameX = margin + brandWidth + 28;
   const title = isB50 ? "B50" : isAj ? "AJ B30" : withCandidates ? "B30 + C20" : "B30";
   const average = data.summary.average.toFixed(4);
   context.font = '900 48px "Plus Jakarta Sans", "PingFang SC", sans-serif';

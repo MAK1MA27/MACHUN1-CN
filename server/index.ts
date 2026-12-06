@@ -1,15 +1,12 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configuredLoginCredentials, localEnvironment, runtimeConfig } from "./config";
+import { localEnvironment, runtimeConfig } from "./config";
 import { CoverCache } from "./coverCache";
 import { loadLocalCatalog, openLocalDatabase } from "./db/sqlite";
 import { SqliteSourceStore } from "./db/sqliteSourceStore";
 import { createAppServer } from "./http";
 import { SourceManager, safeError } from "./manager";
 import { SyncError } from "./provider";
-import { munetProvider } from "./providers/munet";
-import { otogameProvider } from "./providers/otogame";
-import { rinProvider } from "./providers/rin";
 import { WorkspaceRepository } from "./workspace";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -23,8 +20,6 @@ function start() {
   const workspace = new WorkspaceRepository(connection.db);
   const sources = new SourceManager({
     store: new SqliteSourceStore(connection.db, dataDirectory),
-    providers: { rin: rinProvider, munet: munetProvider, otogame: otogameProvider },
-    loginCredentials: configuredLoginCredentials(environment),
   });
   let initialization: Promise<SourceManager> | undefined;
   let stopping = false;

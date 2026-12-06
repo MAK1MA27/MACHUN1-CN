@@ -364,11 +364,6 @@ main { padding: 24px 0 28px; }
   font-weight: 800;
   letter-spacing: -0.015em;
 }
-.source-tools-toggle small {
-  color: var(--muted);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
 .source-tools-indicator {
   flex: 0 0 auto;
   display: grid;
@@ -483,12 +478,6 @@ main { padding: 24px 0 28px; }
 }
 input::placeholder { color: var(--muted-light); opacity: 1; }
 
-/* Source Grid & Cards */
-.source-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
 .source-card {
   min-width: 0;
   padding: 20px;
@@ -508,9 +497,6 @@ input::placeholder { color: var(--muted-light); opacity: 1; }
   border-color: rgba(79, 70, 229, 0.24);
   box-shadow: var(--shadow-hover);
 }
-.source-card.munet { border-top: 3px solid #8b5cf6; }
-.source-card.rin { border-top: 3px solid var(--cyan); }
-.source-card.otogame { border-top: 3px solid #d97706; }
 .source-card.lxns { border-top: 3px solid #0d9488; }
 
 .source-card-heading {
@@ -686,9 +672,7 @@ input::placeholder { color: var(--muted-light); opacity: 1; }
 .source-sync-actions button { flex: 1 1 auto; padding-inline: 12px; }
 .source-sync-actions .source-unbind-button { flex: 0 1 auto; color: var(--muted); background: transparent; }
 .source-sync-history { display: grid; gap: 3px; color: var(--muted); font-size: 0.7rem; line-height: 1.6; }
-.source-sync-note,
 .source-sync-error { margin: 0; font-size: 0.74rem; line-height: 1.6; overflow-wrap: anywhere; }
-.source-sync-note { color: var(--muted); }
 .source-sync-error { color: var(--danger); font-weight: 600; }
 
 .source-service-error {
@@ -1307,7 +1291,6 @@ footer p { margin: 0; }
 
 /* Responsive Breakpoints */
 @media (max-width: 900px) {
-  .source-grid { grid-template-columns: 1fr; }
   .b30-heading-tools { width: 100%; justify-content: space-between; }
 }
 
@@ -1324,7 +1307,6 @@ footer p { margin: 0; }
   .account-data-actions button { min-height: 44px; }
   .source-tools-toggle { min-height: 56px; padding-inline: 14px; }
   .source-tools-toggle > span:first-child { gap: 10px; }
-  .source-tools-toggle small { display: none; }
   .source-tools-content { padding: 16px; }
   .b30-heading-tools { align-items: flex-start; flex-direction: column; gap: 10px; }
   .b30-export-actions { width: 100%; }

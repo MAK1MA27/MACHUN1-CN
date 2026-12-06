@@ -38,6 +38,10 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
   const [requestedPage, setRequestedPage] = useState(1);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const options = useMemo(() => getRecordsFilterOptions(catalog), [catalog]);
+  const recordedSources = useMemo(() => new Set(Object.values(scores).map(record => record.source)), [scores]);
+  const sourceOptions = SCORE_SOURCES.filter(source =>
+    source === "lxns" || source === "manual" || source === filters.source || recordedSources.has(source),
+  );
   const levelOptions = useMemo(() => getAvailableChartLevels(catalog, filters.difficulty), [catalog, filters.difficulty]);
   const constantOptions = useMemo(
     () => getAvailableChartConstants(catalog, filters),
@@ -150,7 +154,7 @@ export function RecordsSection({ scores, nicknameOverrides, onEdit, onDelete, on
             <span>来源</span>
             <select aria-label="成绩来源" value={filters.source} onChange={(event) => changeFilter("source", event.target.value as RecordsFilters["source"])}>
               <option value="">全部来源</option>
-              {SCORE_SOURCES.map((source) => <option key={source} value={source}>{SCORE_SOURCE_LABELS[source]}</option>)}
+              {sourceOptions.map((source) => <option key={source} value={source}>{SCORE_SOURCE_LABELS[source]}</option>)}
             </select>
           </label>
           <div className="records-filter-actions">

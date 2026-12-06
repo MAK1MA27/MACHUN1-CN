@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
 import type { RankedScore } from "./b30";
+import { CATALOG_GAME_VERSION } from "./catalog";
 import { createAjB30Export, createB30Export, createOtoB30Export, createB30CandidatesExport, createB50Export } from "./b30Export";
 
 import { importSourceJson } from "./sources";
@@ -30,7 +31,7 @@ describe("B30-only export", () => {
       master,
     ];
     const charts = new Map<string, CatalogChart>(scores.map((score) => [`${score.id}:${score.difficulty}`, {
-      ...score, genre: "ORIGINAL", version: "MATE", nickname: [], coverUrl: "", bpm: null,
+      ...score, genre: "ORIGINAL", version: CATALOG_GAME_VERSION, nickname: [], coverUrl: "", bpm: null,
       notes: { total: 0, tap: 0, hold: 0, slide: 0, air: 0, flick: 0 },
     }]));
     expect(createB30Export(scores, charts, "test").summary).toEqual({ filled: 1, average: master.rating / 30 });

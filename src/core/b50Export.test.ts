@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
 import { chartKey, type RankedScore } from "./b30";
 import { createB50Export } from "./b30Export";
-import { catalog as currentCatalog } from "./catalog";
+import { CATALOG_GAME_VERSION, catalog as currentCatalog } from "./catalog";
 import { getChartReleaseDate } from "./chartReleaseDates";
 
 function record(id: string, rating = 16): RankedScore {
@@ -20,11 +20,11 @@ function catalog(records: SingleRating[], version: string): Map<string, CatalogC
   return new Map(records.map(score => [chartKey(score), chart(score, version)]));
 }
 
-describe("MATE B50 export", () => {
+describe("CN B50 export", () => {
   it("ranks OLD 30 and NEW 20 independently using chart versions and fixed divisors", () => {
     const old = Array.from({ length: 35 }, (_, index) => record(`old-${index}`, 19 - index / 100));
     const fresh = Array.from({ length: 25 }, (_, index) => record(`new-${index}`, 14 - index / 100));
-    const charts = new Map([...catalog(old, "X-VERSE-X"), ...catalog(fresh, "MATE")]);
+    const charts = new Map([...catalog(old, "VERSE"), ...catalog(fresh, CATALOG_GAME_VERSION)]);
     const data = createB50Export([...fresh, ...old].reverse(), charts, "test", "2026-11-02T00:00:00Z");
 
     expect(data).toMatchObject({ schemaVersion: 3, type: "machun1-b50", catalogVersion: "test", exportedAt: "2026-11-02T00:00:00Z" });
@@ -43,7 +43,7 @@ describe("MATE B50 export", () => {
   it("does not borrow spare group slots and counts missing scores as zero", () => {
     const old = Array.from({ length: 40 }, (_, i) => record(`old-${i}`, 16));
     const fresh = [record("new", 15)];
-    const data = createB50Export([...old, ...fresh], new Map([...catalog(old, "AIR"), ...catalog(fresh, "MATE")]), "test");
+    const data = createB50Export([...old, ...fresh], new Map([...catalog(old, "AIR"), ...catalog(fresh, CATALOG_GAME_VERSION)]), "test");
     expect(data.old30.filter(Boolean)).toHaveLength(30);
     expect(data.new20.filter(Boolean)).toHaveLength(1);
     expect(data.new20.slice(1)).toEqual(Array(19).fill(null));
@@ -60,9 +60,9 @@ describe("MATE B50 export", () => {
     const charts = new Map([
       [chartKey(records[1]), chart(records[1], "Unknown")],
       [chartKey(records[2]), chart(records[2], "")],
-      [chartKey(records[3]), chart(records[3], "MATE PLUS")],
+      [chartKey(records[3]), chart(records[3], "X-VERSE-X")],
       [chartKey(records[4]), chart(records[4], "CHUNITHM")],
-      [chartKey(records[5]), chart(records[5], " mate ")],
+      [chartKey(records[5]), chart(records[5], ` ${CATALOG_GAME_VERSION.toLowerCase()} `)],
     ]);
     const data = createB50Export(records, charts, "test");
     expect(data.summary.filled).toBe(2);
@@ -81,14 +81,14 @@ describe("MATE B50 export", () => {
   });
 
   it("classifies recent ULT additions to existing songs as OLD rather than by chart release date", () => {
-    const charts = currentCatalog.filter(item => item.difficulty === "ULT" && ["2175", "2317"].includes(item.id));
-    expect(charts).toHaveLength(2);
-    expect(charts.map(item => getChartReleaseDate(item)).sort()).toEqual(["2026-09-25", "2026-10-22"]);
+    const charts = currentCatalog.filter(item => item.difficulty === "ULT" && ["76", "1061", "2586"].includes(item.id));
+    expect(charts).toHaveLength(3);
+    expect(charts.map(item => getChartReleaseDate(item))).toEqual(Array(3).fill("2026-09-10"));
     const records = charts.map(item => ({ ...record(item.id), title: item.title, difficulty: item.difficulty, constant: item.constant }));
     const data = createB50Export(records, new Map(charts.map(item => [chartKey(item), item])), "test");
-    expect(data.summary.oldFilled).toBe(2);
+    expect(data.summary.oldFilled).toBe(3);
     expect(data.summary.newFilled).toBe(0);
-    expect(data.old30.slice(0, 2).map(slot => slot?.id).sort()).toEqual(["2175", "2317"]);
+    expect(data.old30.slice(0, 3).map(slot => slot?.id).sort()).toEqual(["1061", "2586", "76"]);
   });
 
   it("keeps ordinary tie breakers, source and achievement lamps without mutating input", () => {
@@ -99,7 +99,7 @@ describe("MATE B50 export", () => {
     ];
     const frozen = records.map(score => Object.freeze(score));
     const before = JSON.stringify(frozen);
-    const data = createB50Export(frozen.values(), catalog(records, "MATE"), "test");
+    const data = createB50Export(frozen.values(), catalog(records, CATALOG_GAME_VERSION), "test");
     expect(data.new20.slice(0, 3).map(slot => slot?.id)).toEqual(["score", "constant", "low"]);
     expect(data.new20[0]).toMatchObject({ source: "otogame", combo: "ajc", clear: "absolute" });
     expect(data.new20[1]).toMatchObject({ source: "lxns", combo: "aj", fullChain: "gold" });
@@ -111,7 +111,7 @@ describe("MATE B50 export", () => {
     const best = { ...record("duplicate", 17), source: "rin" as const };
     const lower = { ...best, score: 1_000_000, rating: 16, source: "munet" as const,
       combo: "aj" as const, fullChain: "gold" as const, clear: "absolute" as const };
-    const data = createB50Export([lower, best, lower], catalog([best], "MATE"), "test");
+    const data = createB50Export([lower, best, lower], catalog([best], CATALOG_GAME_VERSION), "test");
     expect(data.summary.filled).toBe(1);
     expect(data.new20[0]).toMatchObject({ score: best.score, rating: 17, source: "rin",
       combo: "aj", fullChain: "gold", clear: "absolute" });
