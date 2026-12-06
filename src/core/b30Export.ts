@@ -227,9 +227,9 @@ export function createOtoB30Export(scores: Iterable<SingleRating>, withCandidate
   };
 }
 
-export function downloadB30Json(scores: Iterable<SingleRating>, withCandidates = false): void {
+export function downloadB30Json(scores: Iterable<SingleRating>, withCandidates = false) {
   const blob = new Blob([JSON.stringify(createOtoB30Export(scores, withCandidates), null, 2)], { type: "application/json" });
-  downloadBlob(blob, withCandidates ? "b30-candidates20.json" : "b30.json");
+  return downloadBlob(blob, withCandidates ? "b30-candidates20.json" : "b30.json");
 }
 
 const DIFFICULTY_GRADIENTS: Record<RankedScore["difficulty"], readonly [string, string]> = {

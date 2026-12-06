@@ -17,8 +17,8 @@ export function createFullBackup(state: LocalState, catalogVersion: string) {
     scores: Object.values(state.scores), nicknameOverrides: structuredClone(state.nicknameOverrides) };
 }
 
-export function downloadFullBackup(backup: ReturnType<typeof createFullBackup>): void {
-  downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), "machun1-backup.json");
+export function downloadFullBackup(backup: ReturnType<typeof createFullBackup>) {
+  return downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), "machun1-backup.json");
 }
 
 function normalizeAliases(aliases: unknown): string[] {

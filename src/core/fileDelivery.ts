@@ -1,3 +1,5 @@
+import { callIos, isIosApp } from "./iosBridge";
+
 // Keep generated images available for preview, long-press saving and a fresh
 // user click. Browser download requests do not confirm a file was saved.
 export interface DownloadResource {
@@ -33,8 +35,26 @@ export function createDownloadResource(blob: Blob, filename: string): DownloadRe
   return resource;
 }
 
-export function downloadPreparedFile(resource: DownloadResource): void {
+async function exportIosFile(resource: DownloadResource, action: "save" | "share" | "open") {
   if (resource.disposed) throw new Error("文件预览已关闭，请重新生成。");
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = reader.result;
+      if (typeof data === "string" && data.includes(",")) resolve(data.slice(data.indexOf(",") + 1));
+      else reject(new Error("读取导出文件失败。"));
+    };
+    reader.onerror = reader.onabort = () => reject(new Error("读取导出文件失败。"));
+    reader.readAsDataURL(resource.blob);
+  });
+  return callIos<"completed" | "cancelled">("file.export", {
+    filename: resource.filename, mime: resource.blob.type, base64, action,
+  });
+}
+
+export async function downloadPreparedFile(resource: DownloadResource): Promise<"started" | "completed" | "cancelled"> {
+  if (resource.disposed) throw new Error("文件预览已关闭，请重新生成。");
+  if (isIosApp()) return exportIosFile(resource, "save");
   const anchor = document.createElement("a");
   anchor.href = resource.url;
   anchor.download = resource.filename;
@@ -45,15 +65,20 @@ export function downloadPreparedFile(resource: DownloadResource): void {
   } finally {
     anchor.remove();
   }
+  return "started";
 }
 
-export function downloadBlob(blob: Blob, filename: string): void {
+export async function downloadBlob(blob: Blob, filename: string) {
   const resource = createDownloadResource(blob, filename);
   try {
-    downloadPreparedFile(resource);
+    return await downloadPreparedFile(resource);
   } finally {
     resource.dispose();
   }
+}
+
+export function openIosPreparedFile(resource: DownloadResource) {
+  return exportIosFile(resource, "open");
 }
 
 function shareFile(resource: DownloadResource): File {
@@ -61,7 +86,9 @@ function shareFile(resource: DownloadResource): File {
 }
 
 export function canSharePreparedFile(resource: DownloadResource): boolean {
-  if (resource.disposed || globalThis.isSecureContext === false || typeof navigator === "undefined"
+  if (resource.disposed) return false;
+  if (isIosApp()) return true;
+  if (globalThis.isSecureContext === false || typeof navigator === "undefined"
     || typeof navigator.share !== "function" || typeof navigator.canShare !== "function" || typeof File === "undefined") return false;
   try {
     return navigator.canShare({ files: [shareFile(resource)] });
@@ -72,6 +99,7 @@ export function canSharePreparedFile(resource: DownloadResource): boolean {
 
 export async function sharePreparedFile(resource: DownloadResource): Promise<"shared" | "cancelled"> {
   if (!canSharePreparedFile(resource)) throw new Error("当前浏览器不支持图片分享，请点击保存图片或长按预览保存。");
+  if (isIosApp()) return (await exportIosFile(resource, "share")) === "completed" ? "shared" : "cancelled";
   try {
     // No asynchronous work before share(): it needs the current click's activation.
     await navigator.share({ files: [shareFile(resource)], title: "MACHUN1 B30" });

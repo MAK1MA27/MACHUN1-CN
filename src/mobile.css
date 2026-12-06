@@ -1,5 +1,8 @@
 .source-sync-actions { flex-wrap: wrap; }
 
+.machun-ios .source-token input { min-height: 44px; font-size: 16px; }
+.machun-ios .source-help-button { width: 44px; height: 44px; }
+
 @media (max-width: 660px) {
   input, select, textarea { font-size: 16px; }
   button, .source-actions a { touch-action: manipulation; }

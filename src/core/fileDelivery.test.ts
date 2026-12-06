@@ -41,28 +41,29 @@ describe("generated file delivery", () => {
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:prepared-image");
   });
 
-  it("requests a download synchronously on the new click and allows a slow browser to finish after preview cleanup", () => {
+  it("requests a download synchronously on the new click and allows a slow browser to finish after preview cleanup", async () => {
     const resource = createDownloadResource(new Blob(["png"]), "b30.png");
-    downloadPreparedFile(resource);
+    const pending = downloadPreparedFile(resource);
     const anchor = createElement.mock.results[0].value;
     expect(anchor).toMatchObject({ href: resource.url, download: "b30.png" });
     expect(append).toHaveBeenCalledWith(anchor);
     expect(click).toHaveBeenCalledOnce();
     expect(remove).toHaveBeenCalledOnce();
+    await expect(pending).resolves.toBe("started");
     resource.dispose();
     expect(revokeObjectURL).not.toHaveBeenCalled();
     vi.advanceTimersByTime(59_999);
     expect(revokeObjectURL).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(revokeObjectURL).toHaveBeenCalledOnce();
-    expect(() => downloadPreparedFile(resource)).toThrow("文件预览已关闭");
+    await expect(downloadPreparedFile(resource)).rejects.toThrow("文件预览已关闭");
   });
 
-  it("extends the URL lifetime from the latest download request", () => {
+  it("extends the URL lifetime from the latest download request", async () => {
     const resource = createDownloadResource(new Blob(["png"]), "b30.png");
-    downloadPreparedFile(resource);
+    await downloadPreparedFile(resource);
     vi.advanceTimersByTime(50_000);
-    downloadPreparedFile(resource);
+    await downloadPreparedFile(resource);
     vi.advanceTimersByTime(30_000);
     resource.dispose();
     vi.advanceTimersByTime(29_999);
@@ -72,7 +73,7 @@ describe("generated file delivery", () => {
   });
 
   it("keeps synchronous JSON downloads and full backup files compatible", async () => {
-    downloadB30Json([], true);
+    await downloadB30Json([], true);
     expect(click).toHaveBeenCalledOnce();
     const jsonBlob = createObjectURL.mock.calls[0][0] as Blob;
     expect(jsonBlob.type).toBe("application/json");
@@ -80,7 +81,7 @@ describe("generated file delivery", () => {
     expect(createElement.mock.results[0].value.download).toBe("b30-candidates20.json");
 
     const backup = createFullBackup(EMPTY_STATE, "test");
-    downloadFullBackup(backup);
+    await downloadFullBackup(backup);
     expect(createElement.mock.results[1].value.download).toBe("machun1-backup.json");
     expect(JSON.parse(await (createObjectURL.mock.calls[1][0] as Blob).text())).toEqual(backup);
     expect(revokeObjectURL).not.toHaveBeenCalled();
@@ -88,12 +89,33 @@ describe("generated file delivery", () => {
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 
-  it("releases a one-shot download even when the browser throws", () => {
+  it("releases a one-shot download even when the browser throws", async () => {
     click.mockImplementationOnce(() => { throw new Error("blocked"); });
-    expect(() => downloadBlob(new Blob(), "backup.json")).toThrow("blocked");
+    await expect(downloadBlob(new Blob(), "backup.json")).rejects.toThrow("blocked");
     expect(remove).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(60_000);
     expect(revokeObjectURL).toHaveBeenCalledOnce();
+  });
+
+  it("hands the original bytes to the iOS file picker and share sheet", async () => {
+    const postMessage = vi.fn().mockResolvedValueOnce("completed").mockResolvedValueOnce("cancelled");
+    vi.stubGlobal("window", { webkit: { messageHandlers: { machun: { postMessage } } } });
+    vi.stubGlobal("FileReader", class {
+      result?: string;
+      onload?: () => void;
+      readAsDataURL() {
+        this.result = "data:image/png;base64,cG5n";
+        this.onload?.();
+      }
+    });
+    const resource = createDownloadResource(new Blob(["png"], { type: "image/png" }), "b30.png");
+    await expect(downloadPreparedFile(resource)).resolves.toBe("completed");
+    await expect(sharePreparedFile(resource)).resolves.toBe("cancelled");
+    expect(postMessage).toHaveBeenCalledWith({ operation: "file.export", params: {
+      filename: "b30.png", mime: "image/png", base64: "cG5n", action: "save",
+    } });
+    expect(postMessage.mock.calls[1][0].params.action).toBe("share");
+    expect(click).not.toHaveBeenCalled();
   });
 
   it("calls native file sharing before yielding the click activation", async () => {

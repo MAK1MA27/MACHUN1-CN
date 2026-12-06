@@ -1,6 +1,6 @@
 # MACHUN1-CN
 
-MACHUN1-CN 是本机运行的中二节奏国服成绩工作台。绑定落雪即可同步成绩，也可导入落雪 CSV 或个人成绩 JSON。工作台支持 Rating 分析、曲库筛选、定数表和分表导出。
+MACHUN1-CN 是中二节奏国服落雪成绩工作台，支持本机网页与 iPhone。可以通过落雪 Token 同步或导入 CSV、JSON，并使用 B30/B50 分析、定数表、版本称号进度和图片导出。
 
 内置曲库来自 **2026-12-06** 获取的《中二节奏 2027》落雪国服快照，包含 **1,414 首曲目、5,738 张常规谱面**。BAS、ADV、EXP、MAS 各 1,414 张，ULT 82 张，所有收录谱面均有定数。[曲库快照与来源](src/data/catalog-sources.json)
 
@@ -35,6 +35,10 @@ pnpm start
 SQLite 数据库位于 `.machun.local/`。已有数据库会在启动时自动升级，国服曲库收录的历史成绩会按国服定数重新计算 Rating。未收录谱面的旧成绩仍留在原数据库。
 
 点击「本地数据」中的「下载封面」，可将落雪曲绘缓存到 `cover-cache/`。再次点击可补下载缺失项。使用本地备份可迁移工作台成绩和个人别名。[封面说明](docs/usage.md#cover-cache) · [本机配置与恢复](docs/local.md)
+
+## iPhone 应用
+
+iOS 17 起可使用独立的 iPhone 工作台。页面沿用移动网页版，成绩和封面保存在应用沙箱内，落雪 Token 存在 Keychain。可用完整备份 JSON 在桌面版与 iPhone 之间迁移成绩和个人别名。[IPA 构建与签名](docs/local.md#ios-build)
 
 ## 开发
 
