@@ -4,22 +4,22 @@
 }
 
 .title-plate {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  max-width: 100%;
-  min-height: 54px;
+  gap: 8px 12px;
   margin-bottom: 18px;
-  padding: 8px 16px;
-  border: 3px solid transparent;
-  border-radius: 12px;
-  color: #334155;
+  color: var(--text);
   line-height: 1.3;
 }
 
-.title-plate strong {
-  min-width: 0;
+.title-plate-preview {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.title-plate-name {
   overflow-wrap: anywhere;
   font-family: var(--font-numeric);
   font-size: clamp(0.9rem, 1.8vw, 1.12rem);
@@ -27,29 +27,24 @@
 }
 
 .title-plate-requirement {
+  color: var(--muted);
   font-size: 0.76rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
-.title-plate-spirit {
-  background: linear-gradient(165deg, #f8fafc 30%, #e5eaf2) padding-box,
-    linear-gradient(130deg, #fff, #7d899c 23%, #f8fafc 49%, #8490a4 75%, #e2e8f0) border-box;
-  box-shadow: 0 3px 9px rgba(71, 85, 105, 0.2);
+.title-difficulty-progress {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 14px;
+  font-family: var(--font-numeric);
 }
 
-.title-plate-tribute {
-  color: #78350f;
-  background: linear-gradient(165deg, #fffbee 30%, #fef0bd) padding-box,
-    linear-gradient(130deg, #fff4b0, #b7791f 23%, #fff2a3 49%, #a56217 75%, #f8cf62) border-box;
-  box-shadow: 0 3px 9px rgba(180, 113, 19, 0.25);
-}
-
-.title-plate-legend {
-  color: #433176;
-  background: linear-gradient(165deg, #fff 20%, #f3ecff) padding-box,
-    linear-gradient(110deg, #fd779b, #f4bb41, #43cc84, #40bcee, #9471ec, #ef7ec9) border-box;
-  box-shadow: -2px 1px 12px rgba(236, 72, 153, 0.3), 2px 1px 14px rgba(99, 102, 241, 0.35);
+.title-difficulty-progress span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .title-plate-state {

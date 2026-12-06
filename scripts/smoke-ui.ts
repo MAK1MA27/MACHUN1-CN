@@ -106,6 +106,9 @@ async function openWorkspace(page: Page, origin: string) {
   page.on('pageerror', error => unexpected.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://assets2.lxns.net' && /^\/chunithm\/trophy\/875[456]\.png$/.test(url.pathname)) {
+      return route.fulfill({ contentType: 'image/png', body: coverPng });
+    }
     if (url.origin !== origin) return route.abort();
     if (url.pathname.startsWith('/api/auth/')) unexpected.push(url.pathname);
     return route.continue();
@@ -338,23 +341,26 @@ async function verifyTitleProgress(page: Page) {
   const version = titles.getByLabel('称号版本', { exact: true });
   const plate = titles.getByLabel('称号牌子', { exact: true });
   assert.deepEqual(await difficulty.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)),
-    ['', 'MAS', 'EXP', 'ADV', 'BAS']);
+    ['MAS', 'EXP', 'ADV', 'BAS']);
   assert.equal(await titles.locator('select').count(), 3);
   assert.equal(await titles.getByRole('button', { name: /生成|导出|显示成绩/ }).count(), 0);
+  assert.equal(await difficulty.inputValue(), 'MAS');
   assert.equal(await version.inputValue(), CATALOG_GAME_VERSION);
   assert.equal(await titles.locator(`[data-chart-key="${newUltKey}"]`).count(), 0);
 
   async function checkProgress(groupDifficulty: 'MAS' | 'BAS' | 'EXP', expected: number) {
     const group = titles.locator(`[data-difficulty="${groupDifficulty}"]`);
-    const total = catalog.charts.filter(chart => chart.difficulty === groupDifficulty && chart.version === CATALOG_GAME_VERSION).length;
-    await group.getByText(`${expected}/${total}`, { exact: true }).waitFor();
+    const charts = catalog.charts.filter(chart => chart.difficulty === groupDifficulty && chart.version === CATALOG_GAME_VERSION);
+    const constants = [...new Set(charts.map(chart => chart.constant))]
+      .sort((left, right) => (right ?? 0) - (left ?? 0)).map(constant => constant?.toFixed(1) ?? 'unknown');
+    await group.getByText(`${expected}/${charts.length}`, { exact: true }).waitFor();
     assert.equal(await group.locator('[data-achieved="true"]').count(), expected);
+    assert.deepEqual(await group.locator('[data-constant]').evaluateAll(items => items.map(item => item.getAttribute('data-constant'))), constants);
   }
 
-  await difficulty.selectOption('MAS');
-  await titles.locator('.title-plate-spirit').getByText(`SPIRIT OF ${CATALOG_GAME_VERSION}`, { exact: true }).waitFor();
+  await titles.locator('.title-plate').getByText('S 及以上', { exact: true }).waitFor();
   await checkProgress('MAS', 1);
-  const master = titles.locator(`[data-chart-key="${newSong.id}:MAS"]`);
+  const master = titles.locator(`[data-constant="13.7"] [data-chart-key="${newSong.id}:MAS"]`);
   assert.equal(await master.getAttribute('data-achieved'), 'true');
   const overlay = master.locator('.title-cover-achieved');
   assert(await overlay.isVisible());
@@ -368,7 +374,7 @@ async function verifyTitleProgress(page: Page) {
   await details.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
 
   await plate.selectOption('TRIBUTE');
-  await titles.locator('.title-plate-tribute').getByText(`TRIBUTE OF ${CATALOG_GAME_VERSION}`, { exact: true }).waitFor();
+  await titles.locator('.title-plate').getByText('SSS 及以上', { exact: true }).waitFor();
   await checkProgress('MAS', 0);
   assert.equal(await master.getAttribute('data-achieved'), 'false');
   assert.equal(await overlay.count(), 0);
@@ -376,15 +382,31 @@ async function verifyTitleProgress(page: Page) {
   await checkProgress('BAS', 1);
 
   await plate.selectOption('LEGEND');
-  await titles.locator('.title-plate-legend').getByText(`LEGEND OF ${CATALOG_GAME_VERSION}`, { exact: true }).waitFor();
+  await titles.locator('.title-plate').getByText('AJ', { exact: true }).waitFor();
   await checkProgress('BAS', 0);
   await difficulty.selectOption('EXP');
   await checkProgress('EXP', 1);
   assert.equal(await titles.locator(`[data-chart-key="${newSong.id}:EXP"]`).getAttribute('data-achieved'), 'true');
 
   await version.selectOption('CHUNITHM');
-  await titles.locator('.title-plate-legend').getByText('LEGEND OF CHUNITHM', { exact: true }).waitFor();
   assert.equal(await titles.locator(`[data-chart-key="${newSong.id}:EXP"]`).count(), 0);
+  for (const [selection, name, id] of [
+    ['LEGEND', 'Legend of ORIGIN', 8756], ['SPIRIT', 'Spirit of ORIGIN', 8754], ['TRIBUTE', 'Tribute of ORIGIN', 8755],
+  ] as const) {
+    await plate.selectOption(selection);
+    const image = titles.getByRole('img', { name, exact: true });
+    await image.waitFor();
+    assert.equal(await image.getAttribute('src'), `https://assets2.lxns.net/chunithm/trophy/${id}.png`);
+    assert(await image.evaluate(async image => {
+      const preview = image as HTMLImageElement;
+      await preview.decode();
+      return preview.naturalWidth > 0;
+    }));
+  }
+
+  await version.selectOption('PLUS');
+  await titles.locator('.title-plate').getByText('Tribute of ORIGIN PLUS', { exact: true }).waitFor();
+  assert.equal(await titles.locator('.title-plate-preview').count(), 0);
 }
 
 try {
@@ -495,7 +517,7 @@ try {
   console.log('PASS: LXNS token binding, score sync and JSON import of all five chart difficulties, including ULT 15.0 with its release date');
   console.log('PASS: difficulty-specific level options, stale filter reset and current 15+ constants on desktop and mobile');
   console.log('PASS: constant-table cover opens song details by click and keyboard, preserving filters, display mode, and focus on desktop and mobile');
-  console.log('PASS: title filters, per-difficulty progress, cover achievement overlay and song details on desktop and mobile');
+  console.log('PASS: title defaults, constant groups, per-difficulty progress, official previews and cover overlay on desktop and mobile');
   console.log('PASS: cover download progress resumes on an open page, an existing image reloads from disk, and the PNG survives a service restart');
 } finally {
   allowCoverDownload.resolve();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
 import { chartKey } from "./b30";
-import { buildTitleProgress } from "./titleProgress";
+import { buildTitleProgress, groupTitleChartsByConstant } from "./titleProgress";
 
 function chart(id: string, difficulty: CatalogChart["difficulty"], version = "X-VERSE"): CatalogChart {
   return {
@@ -59,5 +59,22 @@ describe("title progress", () => {
     const all = scoreMap(record(master, 975_000), record(basic, 975_000));
     expect(buildTitleProgress(charts, all, "X-VERSE", "SPIRIT").earned).toBe(true);
     expect(buildTitleProgress(charts, all, "AIR", "SPIRIT")).toEqual({ groups: [], earned: false });
+  });
+
+  it("groups the selected difficulty by descending constant and retains charts with unknown constants", () => {
+    const charts = [
+      { ...chart("90010", "MAS"), constant: 13.5 },
+      { ...chart("90004", "MAS"), constant: 15 },
+      { ...chart("90002", "MAS"), constant: 13.5 },
+      { ...chart("90005", "MAS"), constant: null },
+      { ...chart("90010", "EXP"), constant: 14 },
+    ];
+    const scores = scoreMap(record(charts[2], 975_000));
+    const group = buildTitleProgress(charts, scores, "X-VERSE", "SPIRIT").groups[0];
+    expect(groupTitleChartsByConstant(group.entries).map(({ constant, entries }) => [
+      constant, entries.map(entry => entry.chart.id), entries.filter(entry => entry.achieved).length,
+    ])).toEqual([
+      ["15.0", ["90004"], 0], ["13.5", ["90002", "90010"], 1], [null, ["90005"], 0],
+    ]);
   });
 });
