@@ -1,0 +1,95 @@
+.title-section .constant-table-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 740px;
+}
+
+.title-plate {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  max-width: 100%;
+  min-height: 54px;
+  margin-bottom: 18px;
+  padding: 8px 16px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  color: #334155;
+  line-height: 1.3;
+}
+
+.title-plate strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-numeric);
+  font-size: clamp(0.9rem, 1.8vw, 1.12rem);
+  font-weight: 800;
+}
+
+.title-plate-requirement {
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.title-plate-spirit {
+  background: linear-gradient(165deg, #f8fafc 30%, #e5eaf2) padding-box,
+    linear-gradient(130deg, #fff, #7d899c 23%, #f8fafc 49%, #8490a4 75%, #e2e8f0) border-box;
+  box-shadow: 0 3px 9px rgba(71, 85, 105, 0.2);
+}
+
+.title-plate-tribute {
+  color: #78350f;
+  background: linear-gradient(165deg, #fffbee 30%, #fef0bd) padding-box,
+    linear-gradient(130deg, #fff4b0, #b7791f 23%, #fff2a3 49%, #a56217 75%, #f8cf62) border-box;
+  box-shadow: 0 3px 9px rgba(180, 113, 19, 0.25);
+}
+
+.title-plate-legend {
+  color: #433176;
+  background: linear-gradient(165deg, #fff 20%, #f3ecff) padding-box,
+    linear-gradient(110deg, #fd779b, #f4bb41, #43cc84, #40bcee, #9471ec, #ef7ec9) border-box;
+  box-shadow: -2px 1px 12px rgba(236, 72, 153, 0.3), 2px 1px 14px rgba(99, 102, 241, 0.35);
+}
+
+.title-plate-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.title-plate[data-earned="true"]::after,
+.title-cover-achieved::after {
+  content: "\2713";
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #047857;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.title-cover-achieved {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(16, 185, 129, 0.42);
+  box-shadow: inset 0 0 0 2px #34d399;
+}
+
+.title-cover-achieved::after {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+@media (max-width: 700px) {
+  .title-section .constant-table-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

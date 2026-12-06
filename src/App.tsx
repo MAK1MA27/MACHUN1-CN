@@ -19,6 +19,7 @@ import { SourceSyncControls, useSourceSync } from "./components/SourceSyncContro
 import { RecordsSection } from "./components/RecordsSection";
 import { ScoreBadges } from "./components/ScoreBadges";
 import { ConstantTableSection } from "./components/ConstantTableSection";
+import { TitleSection } from "./components/TitleSection";
 import { SongDetailsDialog } from "./components/SongDetailsDialog";
 import { getSongCharts } from "./core/songDetails";
 import { CoverRevisionContext } from "./components/coverRevision";
@@ -482,6 +483,7 @@ function App({ initial, initialNotice }: AppProps) {
           onOpenSong={setSelectedSong}
         />
         <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} />
+        <TitleSection scores={localState.scores} onOpenSong={setSelectedSong} />
       </main>
 
       <footer>

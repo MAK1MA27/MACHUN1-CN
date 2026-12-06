@@ -37,6 +37,19 @@ describe('国服曲库生成', () => {
     expect(result.charts.find(chart => chart.difficulty === 'EXP')).toMatchObject({ constant: null, level: '10' });
   });
 
+  it('刷新后从常规曲库和配信日期移除消失或停用的歌曲', () => {
+    const nextSong = { ...song, id: 7, title: 'Playable song' };
+    const before = refreshCatalog({ ...snapshot, songs: [song, nextSong] }, aliases, '2024-01-25', 24000);
+    expect(before.releaseDates).toHaveProperty('6:MAS', '2022-09-08');
+
+    for (const songs of [[nextSong], [nextSong, { ...song, disabled: true }]]) {
+      const result = refreshCatalog({ ...snapshot, songs }, aliases, '2024-01-25', 24000);
+      expect(result.charts.map(chart => chart.id)).toEqual(['7', '7']);
+      expect(result.releaseDates).toEqual({ '7:MAS': '2022-09-08', '7:ULT': '2024-01-25' });
+      expect(result.metadata.coverage.disabledCharts).toBe(songs.length === 1 ? 0 : 2);
+    }
+  });
+
   it('拒绝重复谱面和未知游戏版本', () => {
     expect(() => refreshCatalog({ ...snapshot, songs: [song, song] }, aliases, '2024-01-25', 24000)).toThrow('重复谱面');
     expect(() => refreshCatalog(snapshot, aliases, '2024-01-25', 99999)).toThrow('未知落雪游戏版本');

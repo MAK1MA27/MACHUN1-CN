@@ -32,6 +32,13 @@ describe("落雪国服曲库", () => {
     expect(sources.aliasesSha256).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it("排除落雪从 23000 更新到 24000 后已下架曲目的全部谱面", () => {
+    // Includes the 2027 launch removals and メルティランドナイトメア from the prior release.
+    const removedSongIds = new Set(["515", "921", "2481", "2483", "2490", "2491", "2492", "2494", "2495", "2496", "2497", "2498", "2508"]);
+    expect(catalog.filter(chart => removedSongIds.has(chart.id))).toEqual([]);
+    expect(catalogByKey.get("1066:MAS")?.title).toBe("Blazing:Storm");
+  });
+
   it("rejects invalid and duplicate chart data", () => {
     expect(() => validateCatalog([{ id: "1", title: "A", difficulty: "MAS", constant: 13.9, nickname: [], coverUrl: "http://invalid" }])).toThrow();
     const duplicate = {

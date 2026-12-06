@@ -1,5 +1,7 @@
 const SCORE_MAX = 1_010_000;
 const RATING_CAP_SCORE = 1_009_000;
+export const S_SCORE_MINIMUM = 975_000;
+export const SSS_SCORE_MINIMUM = 1_007_500;
 
 interface RatingAnchor {
   score: number;
@@ -25,11 +27,11 @@ export function calculateRating(score: number, chartConstant: number): number {
     { score: 500_000, value: 0 },
     { score: 800_000, value: (chartConstant - 5) / 2 },
     { score: 900_000, value: chartConstant - 5 },
-    { score: 975_000, value: chartConstant },
+    { score: S_SCORE_MINIMUM, value: chartConstant },
     { score: 990_000, value: chartConstant + 0.6 },
     { score: 1_000_000, value: chartConstant + 1 },
     { score: 1_005_000, value: chartConstant + 1.5 },
-    { score: 1_007_500, value: chartConstant + 2 },
+    { score: SSS_SCORE_MINIMUM, value: chartConstant + 2 },
     { score: RATING_CAP_SCORE, value: chartConstant + 2.15 },
   ];
 
@@ -56,11 +58,11 @@ export function formatScore(score: number): string {
 
 export function scoreGrade(score: number): string {
   if (score >= 1_009_000) return "SSS+";
-  if (score >= 1_007_500) return "SSS";
+  if (score >= SSS_SCORE_MINIMUM) return "SSS";
   if (score >= 1_005_000) return "SS+";
   if (score >= 1_000_000) return "SS";
   if (score >= 990_000) return "S+";
-  if (score >= 975_000) return "S";
+  if (score >= S_SCORE_MINIMUM) return "S";
   if (score >= 950_000) return "AAA";
   if (score >= 925_000) return "AA";
   if (score >= 900_000) return "A";
