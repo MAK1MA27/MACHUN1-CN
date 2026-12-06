@@ -1,12 +1,13 @@
-import type {
-  CatalogChart,
-  ImportMode,
-  ImportReport,
-  LocalState,
-  ScoreSource,
-  SingleRating,
+import {
+  isDifficulty,
+  type CatalogChart,
+  type ImportMode,
+  type ImportReport,
+  type LocalState,
+  type ScoreSource,
+  type SingleRating,
 } from "../types";
-import { calculateRating } from "./rating";
+import { calculateChartRating } from "./rating";
 import { readScoreAchievements } from "./scoreAchievements";
 import { upsertHighScore } from "./storage";
 import { downloadBlob } from "./fileDelivery";
@@ -76,7 +77,7 @@ export function importBackup(
     const candidate = value as Record<string, unknown>;
     if (
       typeof candidate.id !== "string" ||
-      (candidate.difficulty !== "EXP" && candidate.difficulty !== "MAS" && candidate.difficulty !== "ULT") ||
+      !isDifficulty(candidate.difficulty) ||
       typeof candidate.score !== "number" ||
       !Number.isInteger(candidate.score) ||
       candidate.score < 0 ||
@@ -101,7 +102,7 @@ export function importBackup(
       difficulty: chart.difficulty,
       constant: chart.constant,
       score,
-      rating: calculateRating(score, chart.constant),
+      rating: calculateChartRating(score, chart.constant),
       updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : new Date().toISOString(),
       source: parseSource(candidate.source),
       ...readScoreAchievements(candidate),

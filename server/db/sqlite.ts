@@ -5,9 +5,23 @@ import { catalog, CATALOG_DATE, CATALOG_VERSION } from '../../src/core/catalog';
 import detailData from '../../src/data/song-chart-details.json';
 import type { CatalogSnapshot } from '../../src/accountTypes';
 import type { SongChartDetail } from '../../src/core/songDetails';
+import { DIFFICULTIES } from '../../src/types';
 import { SyncError } from '../provider';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+const CREATE_SCORES = `
+  CREATE TABLE scores (
+    song_id TEXT NOT NULL,
+    difficulty TEXT NOT NULL CHECK (difficulty IN (${DIFFICULTIES.map(difficulty => `'${difficulty}'`).join(', ')})),
+    score INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    combo TEXT,
+    full_chain TEXT,
+    clear_status TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (song_id, difficulty)
+  ) STRICT;
+`;
 
 export function withLocalDatabase<T>(operation: () => T): T {
   try {
@@ -44,6 +58,17 @@ export function openLocalDatabase(dataDirectory: string) {
       localTransaction(db, () => {
         const version = db.prepare('PRAGMA user_version').get()?.user_version;
         if (version === SCHEMA_VERSION) return;
+        if (version === 1) {
+          db.exec(`
+            ALTER TABLE scores RENAME TO scores_v1;
+            ${CREATE_SCORES}
+            INSERT INTO scores (song_id, difficulty, score, source, combo, full_chain, clear_status, updated_at)
+            SELECT song_id, difficulty, score, source, combo, full_chain, clear_status, updated_at FROM scores_v1;
+            DROP TABLE scores_v1;
+            PRAGMA user_version = ${SCHEMA_VERSION};
+          `);
+          return;
+        }
         if (version !== 0) {
           throw new SyncError('DATABASE_SCHEMA_OUTDATED', '本地 SQLite 由较新版 MACHUN1 创建，请使用匹配的应用版本。', 503);
         }
@@ -56,17 +81,7 @@ export function openLocalDatabase(dataDirectory: string) {
             export_nickname TEXT NOT NULL DEFAULT ''
           ) STRICT;
           INSERT INTO workspace (id) VALUES (1);
-          CREATE TABLE scores (
-            song_id TEXT NOT NULL,
-            difficulty TEXT NOT NULL CHECK (difficulty IN ('EXP', 'MAS', 'ULT')),
-            score INTEGER NOT NULL,
-            source TEXT NOT NULL,
-            combo TEXT,
-            full_chain TEXT,
-            clear_status TEXT,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY (song_id, difficulty)
-          ) STRICT;
+          ${CREATE_SCORES}
           CREATE TABLE personal_aliases (
             song_id TEXT PRIMARY KEY,
             aliases TEXT NOT NULL CHECK (json_valid(aliases))

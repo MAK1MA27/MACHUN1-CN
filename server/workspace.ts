@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { localTransaction } from './db/sqlite';
 import { catalogByKey } from '../src/core/catalog';
-import { calculateRating } from '../src/core/rating';
+import { calculateChartRating } from '../src/core/rating';
 import { chartKey } from '../src/core/b30';
 import { enterManualScore, EMPTY_STATE, parseLocalState } from '../src/core/storage';
 import { importSourceFile, type ExternalScoreSource, type SourceImportReport } from '../src/core/sources';
@@ -42,7 +42,7 @@ export class WorkspaceRepository {
       if (!chart) continue;
       state.scores[chartKey(chart)] = {
         id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
-        score: row.score, rating: calculateRating(row.score, chart.constant), source: row.source, updatedAt: row.updated_at,
+        score: row.score, rating: calculateChartRating(row.score, chart.constant), source: row.source, updatedAt: row.updated_at,
         ...(row.combo ? { combo: row.combo } : {}), ...(row.full_chain ? { fullChain: row.full_chain } : {}), ...(row.clear_status ? { clear: row.clear_status } : {}),
       };
     }

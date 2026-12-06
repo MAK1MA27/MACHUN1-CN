@@ -2,31 +2,48 @@ import { describe, expect, it } from "vitest";
 import { catalog, catalogByKey, CATALOG_DATE, CATALOG_VERSION, validateCatalog } from "./catalog";
 import detailData from "../data/song-chart-details.json";
 import sources from "../data/catalog-sources.json";
+import constantSupplement from "../data/catalog-constant-supplements.json";
+import { DIFFICULTIES } from "../types";
 
 describe("Mate catalog snapshot", () => {
-  it("contains only unique 13.0+ EXP/MAS/ULT charts", () => {
-    expect(catalog).toHaveLength(1522);
+  it("covers the official snapshot's five regular difficulties with unique chart keys", () => {
     const keys = new Set(catalog.map((chart) => `${chart.id}:${chart.difficulty}`));
     expect(keys.size).toBe(catalog.length);
-    expect(catalog.every((chart) => chart.constant >= 13)).toBe(true);
-    expect(catalog.every((chart) => ["EXP", "MAS", "ULT"].includes(chart.difficulty))).toBe(true);
+    expect(catalog).toHaveLength(sources.coverage.expectedCharts);
+    expect(sources.coverage.missingOfficialKeys).toEqual([]);
+    expect(sources.coverage.retainedKeys).toEqual([]);
+    expect(new Set(catalog.map((chart) => chart.difficulty))).toEqual(new Set(DIFFICULTIES));
+    for (const difficulty of DIFFICULTIES) {
+      const charts = catalog.filter((chart) => chart.difficulty === difficulty);
+      expect(charts).toHaveLength(sources.coverage.chartsByDifficulty[difficulty]);
+      expect(charts.filter((chart) => chart.constant === null)).toHaveLength(sources.coverage.unknownConstantsByDifficulty[difficulty]);
+    }
+    expect(catalog.every((chart) => chart.level)).toBe(true);
     expect(catalog.every((chart) => /^https:\/\/otoge-db\.net\/chunithm\/jacket\/.+\.jpg$/.test(chart.coverUrl))).toBe(true);
     expect(catalog.every((chart) => (chart.bpm === null || chart.bpm > 0) && chart.notes.total >= 0)).toBe(true);
     expect(catalog.every((chart) => [chart.notes.tap, chart.notes.hold, chart.notes.slide, chart.notes.air, chart.notes.flick].every(Number.isInteger))).toBe(true);
   });
 
-  it("extends the existing snapshot with the full 13.0–13.9 range", () => {
-    expect(CATALOG_VERSION).toBe("Mate-2026-11-01-13plus");
-    expect(catalog.slice(0, 823).every((chart) => chart.constant >= 14)).toBe(true);
-    const additions = catalog.slice(823, 1498);
-    expect(additions).toHaveLength(675);
-    expect(additions.every((chart) => chart.constant >= 13 && chart.constant < 14)).toBe(true);
-    expect(new Set(additions.map((chart) => chart.constant))).toEqual(new Set([
+  it("matches the audited low-level rule and each individually sourced Mate constant", () => {
+    const low = catalog.filter(({ constant }) => constant !== null && constant < 10);
+    expect(low).toHaveLength(4130);
+    expect(low.every(({ level, constant }) => level && /^(?:[1-9]|[7-9]\+)$/.test(level)
+      && constant === Number.parseInt(level, 10) + (level.endsWith("+") ? 0.5 : 0))).toBe(true);
+    expect(constantSupplement.officialSnapshotSha256).toBe(sources.officialSnapshotSha256);
+    for (const [key, { level, constant }] of Object.entries(constantSupplement.exactConstants.charts)) {
+      expect(catalogByKey.get(key)).toMatchObject({ level, constant });
+    }
+    expect(sources.constantAudit).toMatchObject({ officialLevelRule: low.length, mateTable: 450 });
+    expect(catalog.every(({ constant }) => constant !== null)).toBe(true);
+  });
+
+  it("retains every 13.0–13.9 bracket while covering lower constants", () => {
+    expect(CATALOG_VERSION).toBe("Mate-2026-12-05-all-difficulties");
+    expect(catalog.some((chart) => chart.constant !== null && chart.constant < 13)).toBe(true);
+    const constants = catalog.flatMap(({ constant }) => constant !== null && constant >= 13 && constant < 14 ? [constant] : []);
+    expect(new Set(constants)).toEqual(new Set([
       13, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8, 13.9,
     ]));
-    expect(additions.every((chart) => chart.bpm !== null && chart.bpm > 0)).toBe(true);
-    expect(new Set(catalog.map((chart) => chart.id)).size).toBe(1255);
-    // September 25 charts are now included in the October 8 snapshot.
     expect(catalogByKey.has("3058:MAS")).toBe(true);
     expect(catalogByKey.has("3059:MAS")).toBe(true);
   });
@@ -48,7 +65,7 @@ describe("Mate catalog snapshot", () => {
     }
     expect(catalogByKey.get("2317:ULT")).toMatchObject({ constant: 15, version: "SUN", nickname: catalogByKey.get("2317:MAS")?.nickname });
     expect(catalogByKey.get("3055:MAS")).toMatchObject({ bpm: 168, notes: { total: 2281 } });
-    expect(catalogByKey.has("3055:EXP")).toBe(false);
+    expect(catalogByKey.get("3055:EXP")).toMatchObject({ constant: 12.5 });
   });
 
   it("adds all October 22 and 29 scoring charts including the existing song's new ULT", () => {
@@ -64,19 +81,32 @@ describe("Mate catalog snapshot", () => {
     }
     expect(catalogByKey.get("2175:ULT")).toMatchObject({ title: "シル・ヴ・プレジデント", version: "NEW PLUS", bpm: 176 });
     expect(catalogByKey.get("3074:MAS")).toMatchObject({ title: "Metaverse Do Be Like This", version: "MATE", genre: "VARIETY", bpm: 180 });
-    expect(catalogByKey.get("3069:MAS")).toMatchObject({ bpm: null, notes: { total: 2452 } });
-    expect(catalogByKey.get("3071:MAS")).toMatchObject({ bpm: null, notes: { total: 0 } });
+    expect(catalogByKey.get("3069:MAS")).toMatchObject({ bpm: 220, notes: { total: 2452 } });
+    expect(catalogByKey.get("3071:MAS")).toMatchObject({ bpm: 270, notes: { total: 2063 } });
   });
 
-  it("keeps confirmed lower difficulties in details and records the reproducible source snapshot", () => {
-    expect(detailData).toHaveLength(384);
-    expect(detailData).toContainEqual({ id: "2175", difficulty: "MAS", constant: 12.6 });
-    expect(detailData).toContainEqual({ id: "3065", difficulty: "EXP", constant: 10.2 });
-    expect(detailData).toContainEqual({ id: "3075", difficulty: "EXP", constant: 11.3 });
-    expect(new Set(detailData.map(chart => `${chart.id}:${chart.difficulty}`)).size).toBe(detailData.length);
-    expect(detailData.every(chart => chart.constant < 13 && !catalogByKey.has(`${chart.id}:${chart.difficulty}`))).toBe(true);
+  it("includes all 37 November 26 charts, including the separately confirmed ULT", () => {
+    const ids = new Set(sources.snapshotUpdate.addedSongIds);
+    const added = catalog.filter(({ id }) => ids.has(id));
+    expect(ids.size).toBe(9);
+    expect(added).toHaveLength(37);
+    for (const difficulty of DIFFICULTIES) {
+      expect(added.filter((chart) => chart.difficulty === difficulty)).toHaveLength(sources.snapshotUpdate.addedChartsByDifficulty[difficulty]);
+    }
+    expect(catalogByKey.get("3018:ADV")).toMatchObject({ level: "7+", constant: 7.5, version: "MATE" });
+    expect(catalogByKey.get("3084:EXP")).toMatchObject({ level: "10+", constant: 10.8 });
+    expect(catalogByKey.get("3078:ULT")).toMatchObject({ title: "星界のプレアデス", level: "15+", constant: 15.6 });
+    expect(sources.coverage.additionalPublishedKeys).toEqual(["3078:ULT"]);
+  });
+
+  it("promotes verified details into the main catalog and records the reproducible source snapshot", () => {
+    expect(detailData).toEqual([]);
+    expect(catalogByKey.get("2175:MAS")).toMatchObject({ constant: 12.6 });
+    expect(catalogByKey.get("3065:EXP")).toMatchObject({ constant: 10.2 });
+    expect(catalogByKey.get("3075:EXP")).toMatchObject({ constant: 11.3 });
     expect(sources.date).toBe(CATALOG_DATE);
-    expect(sources.upstreamCommit).toBe("a5b5b3be40659adb16f9aae7079a483946cbfc99");
+    expect(sources.upstreamCommit).toBe("257be6bc631b09e2d89cd51a1445af95ccd756d8");
+    expect(sources.officialLiveSemanticMatch).toBe(true);
   });
 
   it("provides the same remote cover URL for every chart of a song", () => {
@@ -86,7 +116,7 @@ describe("Mate catalog snapshot", () => {
       if (expected) expect(chart.coverUrl).toBe(expected);
       else coversBySong.set(chart.id, chart.coverUrl);
     }
-    expect(coversBySong.size).toBe(1255);
+    expect(coversBySong.size).toBe(sources.coverage.chartsByDifficulty.BAS);
   });
 
   it("contains normalized alias lists shared by every chart of a song", () => {
@@ -133,7 +163,7 @@ describe("Mate catalog snapshot", () => {
       expect(charts.length).toBeGreaterThan(0);
       expect(charts.every(chart => chart.title === title && chart.version === "X-VERSE-X")).toBe(true);
     }
-    expect(sources.versionAudit).toMatchObject({ comparedCharts: catalog.length, comparedSongs: 1255, remainingDifferences: 0 });
+    expect(sources.versionAudit).toMatchObject({ remainingDifferences: 0 });
   });
 
   it("includes all five 2026-09-17 standard charts at their published constants", () => {
@@ -167,7 +197,12 @@ describe("Mate catalog snapshot", () => {
     expect(() => validateCatalog([duplicate, duplicate])).toThrow("重复谱面");
     expect(validateCatalog([{ ...duplicate, constant: 13 }])).toHaveLength(1);
     expect(validateCatalog([{ ...duplicate, constant: 13.9 }])).toHaveLength(1);
-    expect(() => validateCatalog([{ ...duplicate, constant: 12.9 }])).toThrow("无效谱面");
+    expect(validateCatalog([{ ...duplicate, constant: 12.9 }])).toHaveLength(1);
+    expect(validateCatalog([{ ...duplicate, difficulty: "BAS", level: "3", constant: null }])).toHaveLength(1);
+    expect(() => validateCatalog([{ ...duplicate, constant: null }])).toThrow("无效谱面");
+    expect(() => validateCatalog([{ ...duplicate, level: "?" }])).toThrow("无效谱面");
+    expect(() => validateCatalog([{ ...duplicate, constant: 0 }])).toThrow("无效谱面");
+    expect(() => validateCatalog([{ ...duplicate, difficulty: "WE" }])).toThrow("无效谱面");
     expect(() => validateCatalog([{ ...duplicate, genre: " " }])).toThrow("无效谱面");
     expect(() => validateCatalog([{ ...duplicate, version: "" }])).toThrow("无效谱面");
   });

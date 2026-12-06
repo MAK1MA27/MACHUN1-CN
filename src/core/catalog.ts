@@ -1,12 +1,9 @@
 import catalogData from "../data/catalog.json";
-import type { CatalogChart, Difficulty } from "../types";
+import sources from "../data/catalog-sources.json";
+import { isDifficulty, type CatalogChart } from "../types";
 
-export let CATALOG_DATE = "2026-11-01";
-export let CATALOG_VERSION = `Mate-${CATALOG_DATE}-13plus`;
-
-function isDifficulty(value: unknown): value is Difficulty {
-  return value === "EXP" || value === "MAS" || value === "ULT";
-}
+export let CATALOG_DATE = sources.date;
+export let CATALOG_VERSION = `Mate-${CATALOG_DATE}-all-difficulties`;
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -15,15 +12,16 @@ function isNonNegativeInteger(value: unknown): value is number {
 export function isCatalogChart(value: unknown): value is CatalogChart {
   if (!value || typeof value !== "object") return false;
   const chart = value as Record<string, unknown>;
+  const validLevel = typeof chart.level === "string" && /^[1-9]\d?\+?$/.test(chart.level);
   return (
     typeof chart.id === "string" &&
     chart.id.length > 0 &&
     typeof chart.title === "string" &&
     chart.title.length > 0 &&
     isDifficulty(chart.difficulty) &&
-    typeof chart.constant === "number" &&
-    Number.isFinite(chart.constant) &&
-    chart.constant >= 13 &&
+    (chart.level === undefined || validLevel) &&
+    (chart.constant === null ? validLevel
+      : typeof chart.constant === "number" && Number.isFinite(chart.constant) && chart.constant > 0) &&
     typeof chart.genre === "string" &&
     chart.genre.trim().length > 0 &&
     typeof chart.version === "string" &&

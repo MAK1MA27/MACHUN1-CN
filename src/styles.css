@@ -278,7 +278,7 @@ main { padding: 24px 0 28px; }
   letter-spacing: -0.015em;
   color: var(--text);
 }
-.account-backup-actions {
+.account-data-actions {
   display: flex;
   gap: 8px;
   margin-inline-start: auto;
@@ -1016,6 +1016,16 @@ input::placeholder { color: var(--muted-light); opacity: 1; }
   font-weight: 800;
   margin-right: 5px;
 }
+.diff-tag.bas {
+  color: #166534;
+  border-color: rgba(21, 128, 61, 0.28);
+  background: rgba(21, 128, 61, 0.08);
+}
+.diff-tag.adv {
+  color: #92400e;
+  border-color: rgba(180, 83, 9, 0.28);
+  background: rgba(180, 83, 9, 0.08);
+}
 .diff-tag.exp {
   color: var(--expert);
   border-color: rgba(225, 29, 72, 0.28);
@@ -1310,9 +1320,8 @@ footer p { margin: 0; }
   .panel-heading, .section-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .section-heading { padding-bottom: 14px; }
   .account-data-toolbar { flex-wrap: wrap; padding: 12px 14px; }
-  .account-backup-actions { margin-inline-start: 0; flex: 1 1 auto; }
-  .account-backup-actions button { flex: 1 1 auto; min-height: 44px; }
-  .account-data-toolbar .account-clear-data { min-height: 44px; }
+  .account-data-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline-start: 0; flex: 1 1 100%; }
+  .account-data-actions button { min-height: 44px; }
   .source-tools-toggle { min-height: 56px; padding-inline: 14px; }
   .source-tools-toggle > span:first-child { gap: 10px; }
   .source-tools-toggle small { display: none; }

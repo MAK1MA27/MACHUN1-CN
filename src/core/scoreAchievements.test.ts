@@ -9,11 +9,11 @@ import { createB30Export, createB30CandidatesExport, createOtoB30Export } from "
 import { createFullBackup, importBackup } from "./backup";
 import { mergeSyncResult } from "./sync";
 import { safeMusicDetails } from "../../server/providers/browserHttp";
-import type { LocalState, SingleRating } from "../types";
+import { DIFFICULTIES, type LocalState, type SingleRating } from "../types";
 import type { SyncResult } from "../syncTypes";
 
 const chart = catalog[0];
-const level = { EXP: 2, MAS: 3, ULT: 4 }[chart.difficulty];
+const level = DIFFICULTIES.indexOf(chart.difficulty);
 const key = chartKey(chart);
 const makeRecord = (score: number): SingleRating => ({
   id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,

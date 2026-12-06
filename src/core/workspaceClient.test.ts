@@ -34,6 +34,18 @@ describe('workspace API client', () => {
     await expect(workspaceClient.workspace()).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
     await expect(workspaceClient.workspace()).rejects.toMatchObject({ code: 'DATABASE_UNAVAILABLE' });
   });
+  it('reads cover progress and starts the download through a protected same-origin request', async () => {
+    const status = { state: 'downloading', total: 3, cached: 2, failed: 0 };
+    const fetcher = vi.fn(async () => Response.json(status));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(workspaceClient.coverStatus()).resolves.toEqual(status);
+    await expect(workspaceClient.downloadCovers()).resolves.toEqual(status);
+    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/covers/status', expect.objectContaining({ method: 'GET', credentials: 'same-origin' }));
+    expect(fetcher).toHaveBeenNthCalledWith(2, '/api/covers/download', expect.objectContaining({
+      method: 'POST', credentials: 'same-origin', body: '{}',
+      headers: { 'X-Machun-Request': '1', 'Content-Type': 'application/json' },
+    }));
+  });
   it('does not deliver a response after the request is aborted', async () => {
     const controller = new AbortController();
     vi.stubGlobal('fetch', async () => { controller.abort(); return Response.json({ revision: 1 }); });

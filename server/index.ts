@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configuredLoginCredentials, localEnvironment, runtimeConfig } from "./config";
+import { CoverCache } from "./coverCache";
 import { loadLocalCatalog, openLocalDatabase } from "./db/sqlite";
 import { SqliteSourceStore } from "./db/sqliteSourceStore";
 import { createAppServer } from "./http";
@@ -17,6 +18,7 @@ function start() {
   const environment = localEnvironment(projectRoot);
   const { development, port, host, dataDirectory } = runtimeConfig(environment, projectRoot, process.argv);
   const catalog = loadLocalCatalog();
+  const covers = new CoverCache(resolve(projectRoot, "cover-cache"), catalog.charts);
   const connection = openLocalDatabase(dataDirectory);
   const workspace = new WorkspaceRepository(connection.db);
   const sources = new SourceManager({
@@ -29,6 +31,7 @@ function start() {
   const server = createAppServer({
     workspace,
     catalog,
+    covers,
     manager: () => {
       if (stopping) throw new SyncError("SHUTTING_DOWN", "服务正在关闭。", 503);
       initialization ??= sources.initialize().then(() => sources).catch(error => {
@@ -46,6 +49,7 @@ function start() {
     stopping = true;
     const drained = new Promise<void>(resolve => server.close(() => resolve()));
     try {
+      await covers.close();
       await initialization?.catch(() => undefined);
       await sources.close();
       await drained;

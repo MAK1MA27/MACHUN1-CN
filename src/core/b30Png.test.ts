@@ -249,14 +249,20 @@ describe("B30 PNG generation", () => {
     expect(drawnText).not.toContain("CLEAR");
   });
 
-  it("keeps failed covers as placeholders and reports their count", async () => {
+  it("loads catalog covers through the local route and reports a placeholder on failure", async () => {
+    const coverRequests: string[] = [];
     vi.stubGlobal("Image", class {
       onerror?: () => void;
-      set src(url: string) { if (url) queueMicrotask(() => this.onerror?.()); }
+      set src(url: string) {
+        if (!url) return;
+        coverRequests.push(url);
+        queueMicrotask(() => this.onerror?.());
+      }
     });
     const data = createB30Export([makeRecord("1", "fc")], new Map(), "test");
-    data.b30[0]!.coverUrl = "https://example.com/missing.jpg";
+    data.b30[0]!.coverUrl = "https://otoge-db.net/chunithm/jacket/missing.jpg";
     const result = await generateB30Png(data);
+    expect(coverRequests).toContain("/api/covers/missing.jpg");
     expect(result.missingCovers).toBe(1);
     expect(drawnText).toContain("NO COVER");
     expect(drawnText).toContain("CHUNITHM");

@@ -81,7 +81,7 @@ describe("sync response merge", () => {
     const incoming = lowerChartResult(source, lowerCharts, 1_005_000);
     expect(incoming.records).toHaveLength(2);
     const key = `${lowerCharts[0].id}:${lowerCharts[0].difficulty}`;
-    const previousChart = catalog.find((candidate) => candidate.constant >= 14)!;
+    const previousChart = catalog.find((candidate) => candidate.constant !== null && candidate.constant >= 14)!;
     const previousKey = `${previousChart.id}:${previousChart.difficulty}`;
     const unrelated = mergeSyncResult(EMPTY_STATE, lowerChartResult("rin", [previousChart], 1_007_500)).state;
     const initial = mergeSyncResult(unrelated, incoming).state;

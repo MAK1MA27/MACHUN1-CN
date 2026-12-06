@@ -1,6 +1,6 @@
-import { SCORE_SOURCES, type CatalogChart, type LocalState, type ScoreSource, type SingleRating } from "../types";
+import { SCORE_SOURCES, isDifficulty, type CatalogChart, type LocalState, type ScoreSource, type SingleRating } from "../types";
 import { chartKey } from "./b30";
-import { calculateRating } from "./rating";
+import { calculateChartRating } from "./rating";
 import { mergeScoreAchievements, readScoreAchievements } from "./scoreAchievements";
 
 export const STORAGE_KEY = "chunithm-mate-b30:v2";
@@ -19,31 +19,24 @@ function isScoreSource(value: unknown): value is ScoreSource {
 function normalizeRatingRecord(value: unknown, isLegacy: boolean): SingleRating | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
+  const { id, title, difficulty, constant, score, rating, updatedAt, source } = record;
   const valid = (
-    typeof record.id === "string" &&
-    typeof record.title === "string" &&
-    (record.difficulty === "EXP" || record.difficulty === "MAS" || record.difficulty === "ULT") &&
-    typeof record.constant === "number" &&
-    Number.isFinite(record.constant) &&
-    typeof record.score === "number" &&
-    Number.isInteger(record.score) &&
-    record.score >= 0 &&
-    record.score <= 1_010_000 &&
-    typeof record.rating === "number" &&
-    Number.isFinite(record.rating) &&
-    typeof record.updatedAt === "string" &&
-    (isLegacy || isScoreSource(record.source))
+    typeof id === "string" &&
+    typeof title === "string" &&
+    isDifficulty(difficulty) &&
+    (constant === null || typeof constant === "number" && Number.isFinite(constant)) &&
+    typeof score === "number" &&
+    Number.isInteger(score) &&
+    score >= 0 &&
+    score <= 1_010_000 &&
+    (rating === null || typeof rating === "number" && Number.isFinite(rating)) &&
+    typeof updatedAt === "string" &&
+    (isLegacy || isScoreSource(source))
   );
   if (!valid) return null;
   return {
-    id: record.id as string,
-    title: record.title as string,
-    difficulty: record.difficulty as SingleRating["difficulty"],
-    constant: record.constant as number,
-    score: record.score as number,
-    rating: record.rating as number,
-    updatedAt: record.updatedAt as string,
-    source: isScoreSource(record.source) ? record.source : "manual",
+    id, title, difficulty, constant, score, rating, updatedAt,
+    source: isScoreSource(source) ? source : "manual",
     ...readScoreAchievements(record),
   };
 }
@@ -115,7 +108,7 @@ export function enterManualScore(state: LocalState, chart: CatalogChart, input: 
       ...state.scores,
       [chartKey(chart)]: {
         id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
-        score, rating: calculateRating(score, chart.constant), source: "manual", updatedAt: new Date().toISOString(),
+        score, rating: calculateChartRating(score, chart.constant), source: "manual", updatedAt: new Date().toISOString(),
         ...mergeScoreAchievements(state.scores[chartKey(chart)] ?? {}, {}),
       },
     },
@@ -133,7 +126,7 @@ export function correctScore(state: LocalState, key: string, input: string): Loc
       [key]: {
         ...record,
         score,
-        rating: calculateRating(score, record.constant),
+        rating: calculateChartRating(score, record.constant),
         source: "manual",
         updatedAt: new Date().toISOString(),
       },

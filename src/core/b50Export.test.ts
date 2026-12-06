@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
-import { chartKey } from "./b30";
+import { chartKey, type RankedScore } from "./b30";
 import { createB50Export } from "./b30Export";
 import { catalog as currentCatalog } from "./catalog";
 import { getChartReleaseDate } from "./chartReleaseDates";
 
-function record(id: string, rating = 16): SingleRating {
+function record(id: string, rating = 16): RankedScore {
   return { id, title: `Song ${id}`, difficulty: "MAS", constant: 14, score: 1_009_000,
     rating, updatedAt: "2026-11-02T00:00:00Z", source: "rin" };
 }

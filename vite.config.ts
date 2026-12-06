@@ -24,7 +24,7 @@ export default defineConfig({
     strictPort: true,
     cors: false,
     fs: {
-      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.machun.local/**", ...privateFiles],
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.machun.local/**", "**/cover-cache/**", ...privateFiles],
     },
     proxy: {
       "/api": { target: `http://127.0.0.1:${apiPort}` },

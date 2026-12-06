@@ -24,6 +24,20 @@ describe('chart release metadata', () => {
     expect(buildChartReleaseDates(charts, upstream, {}, '2026-10-21').dates['2175:ULT']).toBeNull();
   });
 
+  it('uses release dates for BAS and ADV charts', () => {
+    const charts = [chart('1', 'BAS'), chart('1', 'ADV')];
+    const upstream = [{ id: '1', title: '1', date_added: '20230928', lev_adv_date_added: '20261029' }];
+    expect(buildChartReleaseDates(charts, upstream).dates).toEqual({ '1:BAS': '2023-09-28', '1:ADV': '2026-10-29' });
+  });
+
+  it('uses the confirmed first appearance when the upstream song date is a general unlock', () => {
+    const charts = [chart('2831', 'MAS', 'χρόνος'), chart('2837', 'EXP', 'Flap&Clap'), chart('1061', 'BAS', 'おいでよ！ 高須らいむランド')];
+    const upstream = charts.map(({ id, title }) => ({ id, title, date_added: id === '1061' ? '20211209' : '20260401' }));
+    expect(buildChartReleaseDates(charts, upstream, {}, '2026-12-05').dates).toEqual({
+      '2831:MAS': '2025-07-16', '2837:EXP': '2025-07-16', '1061:BAS': '2021-05-13',
+    });
+  });
+
   it('preserves valid missing-source dates, removes stale keys and refreshes idempotently', () => {
     const charts = [chart('1'), chart('2')];
     const upstream = [{ id: '1', title: '1', date_added: '20261022' }];

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
 import { chartKey } from "./b30";
-import { buildConstantTableGroups, constantTableLamp, DEFAULT_CONSTANT_TABLE_FILTERS, reconcileConstantSelection, resolveConstantTableSelection, toggleConstantSelection, validateConstantSelection } from "./constantTable";
+import { buildConstantTableGroups, constantTableLamp, DEFAULT_CONSTANT_TABLE_FILTERS, reconcileConstantSelection, resolveConstantTableSelection, toggleConstantSelection, validateConstantSelection, validateConstantTableSelection } from "./constantTable";
 
 const dates = vi.hoisted(() => ({ old: "2020-01-01", new: "2026-01-01", "2": "2020-01-01", "10": "2020-01-01" } as Record<string, string>));
 vi.mock("./chartReleaseDates", () => ({ getChartReleaseDate: (chart: CatalogChart) => dates[chart.id] ?? null }));
@@ -25,13 +25,21 @@ describe("constant table selection", () => {
       .toEqual(["14.4", "14.3", "14.2", "14.1", "14.0"]);
   });
 
-  it("respects missing constants and the single-constant level 16", () => {
+  it("includes 16.0 in all available 15+ constants and skips nonexistent values", () => {
     const charts = [15.5, 15.6, 15.7, 15.8, 16].map((constant, index) => chart(String(index), { constant }));
     const filters = { ...DEFAULT_CONSTANT_TABLE_FILTERS, level: "15+", constants: ["15.8"] };
-    expect(resolveConstantTableSelection(charts, filters, "all")).toEqual(["15.5", "15.6", "15.7", "15.8"]);
-    expect(resolveConstantTableSelection(charts, { ...filters, level: "16" }, "all")).toEqual(["16.0"]);
+    expect(resolveConstantTableSelection(charts, filters, "all")).toEqual(["15.5", "15.6", "15.7", "15.8", "16.0"]);
     expect(resolveConstantTableSelection(charts, { ...filters, level: "" }, "all")).toEqual([]);
-    expect(resolveConstantTableSelection(charts, { ...filters, level: "16", constants: ["16.0"] }, "single")).toEqual(["16.0"]);
+    expect(resolveConstantTableSelection(charts, { ...filters, constants: ["16.0"] }, "single")).toEqual(["16.0"]);
+  });
+
+  it("generates all six 15+ groups when the catalog provides every constant", () => {
+    const charts = [15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 16].map((constant, index) => chart(String(index), { constant }));
+    const filters = { ...DEFAULT_CONSTANT_TABLE_FILTERS, level: "15+", selectionMode: "all" as const };
+    const available = resolveConstantTableSelection(charts, filters);
+    expect(validateConstantTableSelection(filters, available)).toEqual(["15.5", "15.6", "15.7", "15.8", "15.9", "16.0"]);
+    expect(buildConstantTableGroups(charts, {}, { ...filters, constants: available }).map(group => group.constant))
+      .toEqual(["16.0", "15.9", "15.8", "15.7", "15.6", "15.5"]);
   });
 
   it("refreshes all-level selection from the active difficulty, genre and version", () => {
@@ -100,13 +108,14 @@ describe("constant table selection", () => {
 });
 
 describe("constant table groups", () => {
-  it("separates constants descending, then orders ULT/MAS/EXP and release dates ascending", () => {
+  it("orders confirmed charts by constant, all five difficulties and release date", () => {
     const charts = [chart("new"), chart("old", { difficulty: "EXP" }), chart("missing"), chart("new", { difficulty: "ULT" }),
-      chart("old"), chart("10"), chart("2"), chart("higher", { constant: 14.1 })];
+      chart("old"), chart("10"), chart("2"), chart("higher", { constant: 14.1 }),
+      chart("bas", { difficulty: "BAS" }), chart("adv", { difficulty: "ADV" }), chart("unknown", { difficulty: "BAS", level: "14", constant: null })];
     const before = structuredClone(charts);
     const groups = buildConstantTableGroups(charts, {}, { ...DEFAULT_CONSTANT_TABLE_FILTERS, constants: ["14.0", "14.1"] });
     expect(groups.map(group => group.constant)).toEqual(["14.1", "14.0"]);
-    expect(groups[1].entries.map(entry => chartKey(entry.chart))).toEqual(["new:ULT", "2:MAS", "10:MAS", "old:MAS", "new:MAS", "missing:MAS", "old:EXP"]);
+    expect(groups[1].entries.map(entry => chartKey(entry.chart))).toEqual(["new:ULT", "2:MAS", "10:MAS", "old:MAS", "new:MAS", "missing:MAS", "old:EXP", "adv:ADV", "bas:BAS"]);
     expect(groups[1].entries.find(entry => entry.chart.id === "missing")?.releaseDate).toBeNull();
     expect(charts).toEqual(before);
   });

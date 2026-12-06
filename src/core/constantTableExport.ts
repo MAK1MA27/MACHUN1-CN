@@ -2,12 +2,13 @@ import {
   CONSTANT_TABLE_AJ_COLORS,
   CONSTANT_TABLE_AJC_COLORS,
   CONSTANT_TABLE_DIFFICULTY_COLORS,
+  CONSTANT_TABLE_DIFFICULTY_ORDER,
   CONSTANT_TABLE_FC_COLOR,
   CONSTANT_TABLE_LAMP_LABELS,
   CONSTANT_TABLE_SCORE_STYLES,
   constantTableLamp,
   constantTableScoreTier,
-  validateConstantSelection,
+  validateConstantTableSelection,
   type ConstantTableEntry,
   type ConstantTableFilters,
   type ConstantTableGroup,
@@ -16,6 +17,7 @@ import { scoreGrade } from "./rating";
 import { catalog } from "./catalog";
 import { getAvailableChartConstants } from "./recordsView";
 import { drawMateLogo, loadMateLogo } from "./exportBrand";
+import { coverImageUrl } from "./coverUrls";
 
 export interface ConstantTablePngOptions {
   showScores: boolean;
@@ -77,7 +79,7 @@ function loadCover(url: string, timeoutMs: number): Promise<HTMLImageElement | n
       else finish(image);
     };
     image.onerror = () => finish(null);
-    image.src = url;
+    image.src = coverImageUrl(url);
   });
 }
 
@@ -146,11 +148,59 @@ function lampLayerBackground(context: CanvasRenderingContext2D, entry: ConstantT
   return "#ffffff";
 }
 
+function drawFourPointStar(
+  context: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  fill: string,
+): void {
+  context.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const angle = (Math.PI / 4) * i - Math.PI / 2;
+    const radius = i % 2 === 0 ? outerR : innerR;
+    const px = cx + Math.cos(angle) * radius;
+    const py = cy + Math.sin(angle) * radius;
+    if (i === 0) context.moveTo(px, py);
+    else context.lineTo(px, py);
+  }
+  context.closePath();
+  context.fillStyle = fill;
+  context.fill();
+}
+
+function drawSparkles(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
+  context.save();
+  context.beginPath();
+  context.rect(x, y, width, height);
+  context.clip();
+  const unit = Math.min(width, height);
+  const stars: ReadonlyArray<readonly [number, number, number, string]> = [
+    [0.11, 0.24, 0.14, "rgba(255, 255, 255, 0.92)"],
+    [0.89, 0.22, 0.13, "rgba(255, 255, 255, 0.92)"],
+    [0.15, 0.78, 0.1, "rgba(255, 255, 255, 0.76)"],
+    [0.86, 0.76, 0.11, "rgba(255, 255, 255, 0.82)"],
+    [0.24, 0.16, 0.07, "rgba(255, 255, 255, 0.65)"],
+    [0.77, 0.84, 0.07, "rgba(255, 255, 255, 0.65)"],
+  ];
+  for (const [rx, ry, rFactor, fill] of stars) {
+    const outer = Math.max(4, unit * rFactor);
+    drawFourPointStar(context, x + width * rx, y + height * ry, outer, outer * 0.32, fill);
+  }
+  context.restore();
+}
+
 function lampLayerTextColor(entry: ConstantTableEntry): string {
   const lamp = constantTableLamp(entry.record);
   if (lamp === "fc") return "#047857";
-  if (lamp === "ajc") return "#0f172a";
-  if (lamp === "aj") return "#1e293b";
+  if (lamp === "ajc" || lamp === "aj") return "#0f172a";
   if (lamp === "unplayed") return "#94a3b8";
   return "#334155";
 }
@@ -159,14 +209,21 @@ function scorePanel(context: CanvasRenderingContext2D, entry: ConstantTableEntry
   const topHeight = Math.round(size * 0.62);
   const bottomHeight = size - topHeight;
   const tier = constantTableScoreTier(entry.record);
+  const lamp = constantTableLamp(entry.record);
 
   // Top layer: score + grade tier background
   context.fillStyle = scoreLayerBackground(context, entry, x, y, size, topHeight);
   context.fillRect(x, y, size, topHeight);
+  if (CONSTANT_TABLE_SCORE_STYLES[tier].sparkles) {
+    drawSparkles(context, x, y, size, topHeight);
+  }
 
   // Bottom layer: AJ / AJC / FC / CLEAR lamp background
   context.fillStyle = lampLayerBackground(context, entry, x, y + topHeight, size, bottomHeight);
   context.fillRect(x, y + topHeight, size, bottomHeight);
+  if (lamp === "ajc") {
+    drawSparkles(context, x, y + topHeight, size, bottomHeight);
+  }
 
   // Subtle horizontal divider between score tier and lamp tier
   context.fillStyle = "rgba(15, 23, 42, 0.1)";
@@ -188,7 +245,6 @@ function scorePanel(context: CanvasRenderingContext2D, entry: ConstantTableEntry
   context.fillText(entry.record ? scoreGrade(entry.record.score) : "—", x + size / 2, y + topHeight * 0.84);
 
   // Lamp label in bottom layer
-  const lamp = constantTableLamp(entry.record);
   const label = CONSTANT_TABLE_LAMP_LABELS[lamp];
   context.fillStyle = lampLayerTextColor(entry);
   let lampSize = 21;
@@ -206,10 +262,10 @@ function subtitle(options: ConstantTablePngOptions, constants: string[]): string
 
 /** Render every supplied entry in its existing group order; never trim rows to fit. */
 export async function generateConstantTablePng(groups: readonly ConstantTableGroup[], options: ConstantTablePngOptions): Promise<GeneratedConstantTablePng> {
-  const constants = validateConstantSelection(options.filters.constants, getAvailableChartConstants(catalog, options.filters));
+  const constants = validateConstantTableSelection(options.filters, getAvailableChartConstants(catalog, options.filters));
   const count = groups.reduce((sum, group) => sum + group.entries.length, 0);
   if (!count) throw new Error("没有可导出的谱面，请调整筛选条件。");
-  if (groups.length > 5 || count > 5000 || groups.some(group => !constants.includes(group.constant))) throw new Error("定数表内容超出范围，请重新生成。");
+  if (groups.length > constants.length || count > 5000 || groups.some(group => !constants.includes(group.constant))) throw new Error("定数表内容超出范围，请重新生成。");
   const columns = options.showScores ? 5 : 10;
   const cardWidth = (WIDTH - MARGIN * 2 - GAP * (columns - 1)) / columns;
   const cardHeight = options.showScores ? cardWidth / 2 : cardWidth;
@@ -243,7 +299,7 @@ export async function generateConstantTablePng(groups: readonly ConstantTableGro
     context.font = '600 23px "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif'; context.fillStyle = "#475569";
     context.fillText(fitText(context, subtitle(options, constants), WIDTH - MARGIN * 2), MARGIN, 120);
     context.font = '500 17px "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif'; context.fillStyle = "#64748b";
-    context.fillText(`共 ${count} 张谱面 · ULT → MAS → EXP · 上线时间从早到晚${scale < 0.999 ? ` · 已缩放至 ${Math.round(scale * 100)}%，全部谱面均保留` : ""}`, MARGIN, 149);
+    context.fillText(`共 ${count} 张谱面 · ${CONSTANT_TABLE_DIFFICULTY_ORDER.join(" → ")} · 上线时间从早到晚${scale < 0.999 ? ` · 已缩放至 ${Math.round(scale * 100)}%，全部谱面均保留` : ""}`, MARGIN, 149);
     let groupY = HEADER_HEIGHT;
     groups.forEach((group, index) => {
       if (index) {

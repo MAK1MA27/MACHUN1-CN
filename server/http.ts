@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { SYNC_SOURCES } from "../src/syncTypes";
+import type { CoverCache } from "./coverCache";
 import type { ExternalScoreSource } from "../src/core/sources";
 import type { SourceManager } from "./manager";
 import { safeError } from "./manager";
@@ -15,6 +16,7 @@ export interface HttpOptions {
   manager(): Promise<HttpManager>;
   workspace: Pick<WorkspaceRepository, "get" | "action" | "migrate" | "mergeSync">;
   catalog: CatalogSnapshot;
+  covers?: Pick<CoverCache, "status" | "start" | "lookup">;
   distDirectory?: string;
   additionalOrigins?: string[];
 }
@@ -75,6 +77,35 @@ export function createAppServer(options: HttpOptions) {
       const write = () => {
         if (request.headers["x-machun-request"] !== "1") throw new SyncError("FORBIDDEN", "缺少本地请求标记。", 403);
       };
+      if (path.startsWith("/api/covers/") && options.covers) {
+        if (path === "/api/covers/status") {
+          if (method !== "GET") throw new SyncError("METHOD_NOT_ALLOWED", "不支持该请求方法。", 405);
+          json(response, 200, await options.covers.status());
+          return;
+        }
+        if (path === "/api/covers/download") {
+          if (method !== "POST") throw new SyncError("METHOD_NOT_ALLOWED", "不支持该请求方法。", 405);
+          write();
+          if (Object.keys(await body(request)).length) throw new SyncError("INVALID_REQUEST", "封面下载无需参数。", 400);
+          const status = await options.covers.start();
+          json(response, status.state === "downloading" ? 202 : 200, status);
+          return;
+        }
+        const filename = /^\/api\/covers\/([A-Za-z0-9_-]+\.jpg)$/.exec(path)?.[1];
+        if (!filename) throw new SyncError("NOT_FOUND", "封面不存在。", 404);
+        if (method !== "GET" && method !== "HEAD") throw new SyncError("METHOD_NOT_ALLOWED", "不支持该请求方法。", 405);
+        const cover = await options.covers.lookup(filename);
+        if (!cover) throw new SyncError("NOT_FOUND", "封面不存在。", 404);
+        const headers = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+        if (cover.data) {
+          response.writeHead(200, { ...headers, "Content-Type": "image/jpeg", "Content-Length": cover.data.length, "Cache-Control": "private, max-age=86400" });
+          response.end(method === "HEAD" ? undefined : cover.data);
+        } else {
+          response.writeHead(302, { ...headers, Location: cover.url, "Cache-Control": "no-store" });
+          response.end();
+        }
+        return;
+      }
       if (path === "/api/catalog" && method === "GET") {
         json(response, 200, options.catalog);
         return;

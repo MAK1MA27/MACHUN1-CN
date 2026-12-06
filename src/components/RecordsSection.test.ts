@@ -22,12 +22,17 @@ vi.mock("react", async (importOriginal) => {
 function renderRecords(records: SingleRating[] = []): string {
   return renderToStaticMarkup(createElement(RecordsSection, {
     scores: Object.fromEntries(records.map((record) => [chartKey(record), record])),
-    nicknameOverrides: {}, disabled: false, onEdit: vi.fn(), onDelete: vi.fn(),
+    nicknameOverrides: {}, disabled: false, onEdit: vi.fn(), onDelete: vi.fn(), onOpenSong: vi.fn(),
   }));
 }
 
 function headers(html: string): string[] {
   return html.match(/<thead>([\s\S]*?)<\/thead>/)?.[1].match(/<th\b[^>]*>[\s\S]*?<\/th>/g) ?? [];
+}
+
+function selectOptions(html: string, label: string): string[] {
+  const options = html.match(new RegExp(`<select\\b[^>]*aria-label="${label}"[^>]*>([\\s\\S]*?)<\\/select>`))?.[1] ?? "";
+  return [...options.matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(match => match[1]);
 }
 
 function paginationButton(html: string, label: string): string {
@@ -43,7 +48,7 @@ describe("records section", () => {
     }));
     const html = renderToStaticMarkup(createElement(RecordsSection, {
       scores: Object.fromEntries(records.map((record) => [chartKey(record), record])),
-      nicknameOverrides: {}, disabled: true, onEdit: vi.fn(), onDelete: vi.fn(),
+      nicknameOverrides: {}, disabled: true, onEdit: vi.fn(), onDelete: vi.fn(), onOpenSong: vi.fn(),
     }));
     expect(html).not.toContain("Rating 排名");
     expect(html).not.toContain("records-toolbar");
@@ -66,7 +71,7 @@ describe("records section", () => {
 
   it("displays an accessible empty result and disables every page navigation at page one", () => {
     const html = renderToStaticMarkup(createElement(RecordsSection, {
-      scores: {}, nicknameOverrides: {}, disabled: false, onEdit: vi.fn(), onDelete: vi.fn(),
+      scores: {}, nicknameOverrides: {}, disabled: false, onEdit: vi.fn(), onDelete: vi.fn(), onOpenSong: vi.fn(),
     }));
     expect(html).toContain("暂无匹配谱面");
     expect(html).toContain('colSpan="10"');
@@ -131,6 +136,7 @@ describe("records section", () => {
     for (const label of ["搜索", "难度", "等级", "定数", "分类", "版本", "成绩来源"]) {
       expect(aboveTable).toContain(`aria-label="${label}"`);
     }
+    expect(selectOptions(aboveTable, "难度")).toEqual(["", "BAS", "ADV", "EXP", "MAS", "ULT"]);
     expect(aboveTable).toContain('<option value="13">13</option>');
     expect(aboveTable).toContain('<option value="13+">13+</option>');
     expect(aboveTable).toContain('<option value="13.0">13.0</option>');
@@ -148,18 +154,35 @@ describe("records section", () => {
     expect(columns.join("")).not.toContain("清除筛选");
   });
 
+  it("offers levels for the chosen difficulty and keeps official Lv. 16 on rows grouped under 15+", () => {
+    renderState.filters = { difficulty: "BAS" };
+    const basicLevels = selectOptions(renderRecords(), "等级");
+    expect(basicLevels).toContain("1");
+    expect(basicLevels).not.toContain("15+");
+
+    renderState.filters = { difficulty: "ULT", level: "15+", constant: "16.0", includeUnplayed: true };
+    const html = renderRecords();
+    const ultimateLevels = selectOptions(html, "等级");
+    expect(ultimateLevels).toContain("15+");
+    expect(ultimateLevels).not.toContain("1");
+    expect(ultimateLevels).not.toContain("16");
+    expect(html).toContain('aria-label="查看歌曲详情：Melodiniq"');
+    expect(html).toContain('data-label="等级">16</td><td class="records-constant-cell" data-label="定数">16.0</td>');
+  });
+
   it("restricts constant options to existing difficulty and metadata combinations instead of the whole level range", () => {
-    const constants = (html: string) => [...(html.match(/<select\b[^>]*aria-label="定数"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? "")
-      .matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(match => match[1]);
+    const constants = () => selectOptions(renderRecords(), "定数");
     renderState.filters = { difficulty: "ULT", level: "15+" };
-    expect(constants(renderRecords())).toEqual(["", "15.8"]);
+    expect(constants()).toEqual(["", "15.6", "15.8", "16.0"]);
     renderState.filters = { difficulty: "EXP", level: "15+" };
-    expect(constants(renderRecords())).toEqual([""]);
+    expect(constants()).toEqual([""]);
     const actual = catalog.find(chart => chart.difficulty === "ULT" && chart.constant === 15.8)!;
     renderState.filters = { difficulty: "ULT", level: "15+", genre: actual.genre, version: actual.version };
-    expect(constants(renderRecords())).toEqual(["", "15.8"]);
+    expect(constants()).toEqual(["", "15.8", "16.0"]);
+    renderState.filters = { ...renderState.filters, version: "MATE" };
+    expect(constants()).toEqual(["", "15.6"]);
     renderState.filters = { ...renderState.filters, version: "NO_SUCH_VERSION" };
-    expect(constants(renderRecords())).toEqual([""]);
+    expect(constants()).toEqual([""]);
   });
 
   it("keeps ten catalog columns without a rank column or constant sort", () => {
@@ -243,7 +266,7 @@ describe("records section", () => {
     const original = structuredClone(record);
     const html = renderToStaticMarkup(createElement(RecordsSection, {
       scores: { [chartKey(record)]: record }, nicknameOverrides: {},
-      disabled: true, onEdit: vi.fn(), onDelete: vi.fn(),
+      disabled: true, onEdit: vi.fn(), onDelete: vi.fn(), onOpenSong: vi.fn(),
     }));
     const detailsButton = html.match(/<button\b[^>]*class="record-title-details"[^>]*>[\s\S]*?<\/button>/)?.[0];
     const escapedTitle = chart.title.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" })[character]!);

@@ -5,10 +5,10 @@ import App from "./App";
 import type { WorkspaceSnapshot } from "./accountTypes";
 import { catalog } from "./core/catalog";
 import { calculateRating } from "./core/rating";
-import type { SingleRating } from "./types";
+import type { CatalogChart } from "./types";
 
 describe("local data toolbar", () => {
-  it("shows three ordered actions without expansion, import modes or explanatory content", () => {
+  it("shows four ordered actions without expansion, import modes or explanatory content", () => {
     const initial: WorkspaceSnapshot = {
       state: { schemaVersion: 2, scores: {}, nicknameOverrides: {} },
       revision: 0, legacyMigrated: true, exportNickname: "",
@@ -19,7 +19,7 @@ describe("local data toolbar", () => {
     expect(Boolean(toolbar)).toBe(true);
     expect(toolbar).toContain('<h2 id="account-data-title">本地数据</h2>');
     expect([...toolbar.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)].map(match => match[1]))
-      .toEqual(["导入备份", "导出备份", "清除数据"]);
+      .toEqual(["导入备份", "导出备份", "下载封面", "清除数据"]);
     expect(toolbar.indexOf("本地数据")).toBeLessThan(toolbar.indexOf("导入备份"));
     expect(html).not.toContain('退出登录');
     expect(/<(?:select|p|small|dl|aside)\b/.test(toolbar)).toBe(false);
@@ -32,11 +32,13 @@ describe("local data toolbar", () => {
 
 describe("workspace B30 display", () => {
   it.each([0, 35])("keeps analysis and exports without an inline card preview for %i records", (count) => {
-    const records: SingleRating[] = catalog.slice(0, count).map((chart, index) => {
+    const eligible = catalog.filter((chart): chart is CatalogChart & { constant: number } =>
+      chart.constant !== null && chart.constant >= 13);
+    const records = eligible.slice(0, count).map((chart, index) => {
       const score = 1_000_000 + index * 123;
       return {
         id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
-        score, rating: calculateRating(score, chart.constant), source: "manual", updatedAt: "2026-11-02T11:00:00Z",
+        score, rating: calculateRating(score, chart.constant), source: "manual" as const, updatedAt: "2026-11-02T11:00:00Z",
       };
     });
     const initial: WorkspaceSnapshot = {

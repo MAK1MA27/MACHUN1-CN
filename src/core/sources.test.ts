@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CatalogChart } from "../types";
+import { DIFFICULTIES, type CatalogChart } from "../types";
 import { EMPTY_STATE, parseLocalState } from "./storage";
 import { createB30Export } from "./b30Export";
 import { fetchLxnsScores, importSourceFile, importSourceJson, importSourcePayload, type ExternalScoreSource } from "./sources";
@@ -35,7 +35,7 @@ function lowerScorePayload(source: ExternalScoreSource, score = 1_005_000): unkn
   return { code: "ok", data: { records: [
     { music: { name: "13.0 Expert Song" }, difficulty: 2, score },
     { music: { name: "13.9 Master Song" }, difficulty: 3, score },
-    // A 12.9 chart is deliberately absent from the eligible catalog.
+    // This chart is deliberately absent from the test catalog.
     { music: { name: "12.9 Master Song" }, difficulty: 3, score },
   ] } };
 }
@@ -120,7 +120,7 @@ describe("external score sources", () => {
     expect(current).toEqual(before);
   });
 
-  it.each(["munet", "rin", "otogame", "lxns"] as const)("imports 13.0 and 13.9 from %s and keeps below-range charts outside the catalog", (source) => {
+  it.each(["munet", "rin", "otogame", "lxns"] as const)("imports 13.0 and 13.9 from %s and skips a chart absent from the catalog", (source) => {
     const { state, report } = importSourcePayload(lowerScorePayload(source), source, structuredClone(EMPTY_STATE), expandedChartMap);
     expect(report).toMatchObject({ parsedScores: 3, importedScores: 2, unknownCharts: 1, invalidEntries: 0 });
     expect(state.scores["300:EXP"]).toMatchObject({ constant: 13.0, score: 1_005_000, rating: 14.5, source });
@@ -133,6 +133,48 @@ describe("external score sources", () => {
       expect.objectContaining({ id: "300", constant: 13.0, source }),
       expect.objectContaining({ id: "301", constant: 13.9, source }),
     ]));
+  });
+
+  it.each(["munet", "rin", "otogame", "lxns"] as const)("imports all five standard difficulties from %s files", (source) => {
+    const song = charts[0];
+    const constants = [null, 4.0, 12.9, song.constant, charts[1].constant];
+    const standardCharts = new Map(DIFFICULTIES.map((difficulty, index) => [
+      `${song.id}:${difficulty}`, { ...song, difficulty, constant: constants[index] },
+    ]));
+    const rows = DIFFICULTIES.map((_, level) => {
+      const achievements = { combo: "aj", fullChain: "gold", clear: "hard" };
+      if (source === "lxns") return { id: Number(song.id), level_index: level, score: 1_005_000, ...achievements };
+      if (source === "otogame") return { music: { name: song.title }, difficulty: level, score: 1_005_000, ...achievements };
+      return { musicId: Number(song.id), level, scoreMax: 1_005_000, ...achievements };
+    });
+    const payload = source === "lxns" ? { data: rows }
+      : source === "otogame" ? { data: { records: rows } }
+        : { gameId: "SDHD", userMusicDetailList: rows };
+    const { state, report } = importSourceFile(JSON.stringify(payload), source, EMPTY_STATE, standardCharts, "scores.json");
+    expect(report).toMatchObject({ importedScores: 5, invalidEntries: 0, unknownCharts: 0 });
+    DIFFICULTIES.forEach((difficulty, index) => {
+      expect(state.scores[`${song.id}:${difficulty}`]).toMatchObject({
+        difficulty, constant: constants[index], rating: [null, 5.5, 14.4, 15.8, 16.5][index],
+        score: 1_005_000, source, combo: "aj", fullChain: "gold", clear: "hard",
+      });
+    });
+    expect(parseLocalState(JSON.stringify(state))).toEqual(state);
+  });
+
+  it("accepts full BASIC and ADVANCE names and numeric CSV difficulty fields", () => {
+    const song = charts[0];
+    const standardCharts = new Map([
+      ["100:BAS", { ...song, difficulty: "BAS" as const, constant: null }],
+      ["100:ADV", { ...song, difficulty: "ADV" as const, constant: 4.0 }],
+    ]);
+    const oto = importSourcePayload([
+      { music: { name: song.title }, difficulty: "basic", score: 1_005_000 },
+      { music: { name: song.title }, difficulty: "ＡＤＶＡＮＣＥ", score: 1_006_000 },
+    ], "otogame", EMPTY_STATE, standardCharts);
+    const lxns = importSourceFile("id,level_index,score\n100,0,1006000\n100,1,1007000", "lxns", oto.state, standardCharts, "scores.csv");
+    expect(lxns.report).toMatchObject({ updatedScores: 2, invalidEntries: 0 });
+    expect(lxns.state.scores["100:BAS"]).toMatchObject({ score: 1_006_000, rating: null, source: "lxns" });
+    expect(lxns.state.scores["100:ADV"]).toMatchObject({ score: 1_007_000, rating: 5.9, source: "lxns" });
   });
 
   it.each(["munet", "rin", "otogame", "lxns"] as const)("preserves aliases and existing higher or equal scores when %s adds lower charts", (source) => {
@@ -194,7 +236,7 @@ describe("external score sources", () => {
     ] }, "munet", current, chartMap);
     expect(current).toEqual(before);
     expect(state.scores["100:MAS"]).toMatchObject({ score: 1_009_000, source: "munet" });
-    expect(report).toMatchObject({ parsedScores: 6, updatedScores: 1, skippedScores: 1, unknownCharts: 1, invalidEntries: 3 });
+    expect(report).toMatchObject({ parsedScores: 6, updatedScores: 1, skippedScores: 1, unknownCharts: 2, invalidEntries: 2 });
     const repeated = importSourcePayload({ userMusicDetailList: [
       { musicId: 100, level: 3, scoreMax: 1_005_000 },
     ] }, "munet", state, chartMap);
