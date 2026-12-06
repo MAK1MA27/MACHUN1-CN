@@ -3,7 +3,9 @@ import sources from "../data/catalog-sources.json";
 import { isDifficulty, type CatalogChart } from "../types";
 
 export let CATALOG_DATE = sources.date;
-export let CATALOG_VERSION = `Mate-${CATALOG_DATE}-all-difficulties`;
+export let CATALOG_VERSION = sources.version;
+export const CATALOG_GAME_VERSION = sources.versionName;
+export const CATALOG_DISPLAY_NAME = sources.gameTitle;
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;

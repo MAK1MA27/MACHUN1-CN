@@ -77,6 +77,21 @@ describe("cover cache", () => {
     expect(await readdir(directory)).toEqual(["bad.jpg"]);
   });
 
+  it("caches LXNS PNGs and rejects a JPEG served under a PNG path", async () => {
+    const directory = await setup();
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XzesAAAAASUVORK5CYII=", "base64");
+    const coverUrl = "https://assets2.lxns.net/chunithm/jacket/3.png";
+    const wrongFormatUrl = "https://assets2.lxns.net/chunithm/jacket/4.png";
+    const fetcher = vi.fn<typeof fetch>(async request => new Response(request === coverUrl ? Uint8Array.from(png) : jpeg));
+    const cache = new CoverCache(directory, [{ coverUrl }, { coverUrl: wrongFormatUrl }], fetcher);
+    caches.push(cache);
+
+    await cache.start();
+    await vi.waitFor(async () => expect(await cache.status()).toEqual({ state: "complete", total: 2, cached: 1, failed: 1 }));
+    expect(await cache.lookup("3.png")).toEqual({ url: coverUrl, data: png });
+    expect(await cache.lookup("4.png")).toEqual({ url: wrongFormatUrl, data: null });
+  });
+
   it("falls back to the original cover when the cache directory is a symlink", async () => {
     const directory = await setup();
     const redirectedDirectory = await setup();

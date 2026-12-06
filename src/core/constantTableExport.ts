@@ -16,7 +16,7 @@ import {
 import { scoreGrade } from "./rating";
 import { catalog } from "./catalog";
 import { getAvailableChartConstants } from "./recordsView";
-import { drawMateLogo, loadMateLogo } from "./exportBrand";
+import { drawExportBrand } from "./exportBrand";
 import { coverImageUrl } from "./coverUrls";
 
 export interface ConstantTablePngOptions {
@@ -278,7 +278,7 @@ export async function generateConstantTablePng(groups: readonly ConstantTableGro
   const canvas = document.createElement("canvas");
   let images = new Map<string, HTMLImageElement | null>();
   try {
-    const [, covers, logo] = await Promise.all([waitForFonts(), loadCovers(groups), loadMateLogo()]);
+    const [, covers] = await Promise.all([waitForFonts(), loadCovers(groups)]);
     images = covers;
     canvas.width = Math.floor(WIDTH * scale);
     canvas.height = Math.floor(logicalHeight * scale);
@@ -291,8 +291,8 @@ export async function generateConstantTablePng(groups: readonly ConstantTableGro
     accentBar.addColorStop(0.5, "#0ea5e9");
     accentBar.addColorStop(1, "#7c3aed");
     context.fillStyle = accentBar; context.fillRect(0, 0, WIDTH, 6);
-    const logoWidth = drawMateLogo(context, logo, MARGIN, 28, 60);
-    const titleX = MARGIN + logoWidth + 22;
+    const brandWidth = drawExportBrand(context, MARGIN, 28, 60);
+    const titleX = MARGIN + brandWidth + 22;
     context.textAlign = "left"; context.fillStyle = "#0f172a";
     context.font = '900 42px "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif';
     context.fillText("定数表", titleX, 76);

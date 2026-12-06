@@ -3,7 +3,7 @@ import type { SourceConnection, SyncResult } from "../syncTypes";
 import { createSyncClient, LOCAL_SERVICE_MESSAGE } from "./syncClient";
 
 const connection: SourceConnection = {
-  source: "rin", status: "ready", bound: true, identity: { id: "player", label: "玩家", cardId: "123" },
+  source: "lxns", status: "ready", bound: true, identity: { id: "player", label: "玩家", cardId: "123" },
   lastAttemptAt: null, lastSuccessAt: null, error: null,
 };
 
@@ -18,17 +18,6 @@ describe("local source sync client", () => {
     expect(fetcher).toHaveBeenCalledWith("/api/sources", { method: "GET", headers: { Accept: "application/json" } });
   });
 
-  it("accepts asynchronous browser binding and sends required local request headers", async () => {
-    const binding = { ...connection, status: "binding", bound: false };
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ connection: binding }, 202));
-    expect(await createSyncClient(fetcher).bind("rin")).toEqual(binding);
-    expect(fetcher).toHaveBeenCalledWith("/api/sources/rin/bind", {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json", "X-Machun-Request": "1" },
-      body: "{}",
-    });
-  });
-
   it("submits a token only when binding LXNS, never when syncing later", async () => {
     const ready = { ...connection, source: "lxns" };
     const result: SyncResult = {
@@ -39,8 +28,8 @@ describe("local source sync client", () => {
       .mockResolvedValueOnce(response({ connection: ready }))
       .mockResolvedValueOnce(response(result));
     const client = createSyncClient(fetcher);
-    await client.bind("lxns", "  example-token  ");
-    expect(await client.sync("lxns")).toEqual(result);
+    await client.bind("  example-token  ");
+    expect(await client.sync()).toEqual(result);
     expect(fetcher.mock.calls[0]).toEqual(["/api/sources/lxns/bind", expect.objectContaining({ body: '{"token":"example-token"}' })]);
     expect(fetcher.mock.calls[1]).toEqual(["/api/sources/lxns/sync", expect.objectContaining({ body: "{}", method: "POST" })]);
     expect(JSON.stringify(fetcher.mock.calls[1])).not.toContain("example-token");
@@ -48,21 +37,15 @@ describe("local source sync client", () => {
 
   it("rejects an empty token before sending a request", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    await expect(createSyncClient(fetcher).bind("lxns", "  ")).rejects.toMatchObject({ code: "token_required" });
+    await expect(createSyncClient(fetcher).bind("  ")).rejects.toMatchObject({ code: "token_required" });
     expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("sends the explicit full-calibration option only when requested", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ records: [] }));
-    await createSyncClient(fetcher).sync("otogame", { full: true });
-    expect(fetcher).toHaveBeenCalledWith("/api/sources/otogame/sync", expect.objectContaining({ method: "POST", body: '{"full":true}' }));
   });
 
   it("deletes the binding with the required write headers", async () => {
     const unbound = { ...connection, bound: false, status: "unbound", identity: null };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ connection: unbound }));
-    expect(await createSyncClient(fetcher).unbind("rin")).toEqual(unbound);
-    expect(fetcher).toHaveBeenCalledWith("/api/sources/rin/binding", {
+    expect(await createSyncClient(fetcher).unbind()).toEqual(unbound);
+    expect(fetcher).toHaveBeenCalledWith("/api/sources/lxns/binding", {
       method: "DELETE",
       headers: { Accept: "application/json", "Content-Type": "application/json", "X-Machun-Request": "1" },
       body: "{}",
@@ -71,7 +54,7 @@ describe("local source sync client", () => {
 
   it("preserves server errors for actionable source status", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ code: "auth_required", error: "登录已失效，请重新登录" }, 401));
-    await expect(createSyncClient(fetcher).sync("rin")).rejects.toMatchObject({ code: "auth_required", message: "登录已失效，请重新登录" });
+    await expect(createSyncClient(fetcher).sync()).rejects.toMatchObject({ code: "auth_required", message: "登录已失效，请重新登录" });
   });
 
   it("explains how to start the service when offline or served without a backend", async () => {

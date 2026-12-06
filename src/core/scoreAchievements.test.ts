@@ -8,11 +8,10 @@ import { correctScore, EMPTY_STATE, parseLocalState, upsertHighScore } from "./s
 import { createB30Export, createB30CandidatesExport, createOtoB30Export } from "./b30Export";
 import { createFullBackup, importBackup } from "./backup";
 import { mergeSyncResult } from "./sync";
-import { safeMusicDetails } from "../../server/providers/browserHttp";
 import { DIFFICULTIES, type LocalState, type SingleRating } from "../types";
 import type { SyncResult } from "../syncTypes";
 
-const chart = catalog[0];
+const chart = catalog.find(item => item.difficulty === "MAS" && item.constant !== null && item.constant >= 14)!;
 const level = DIFFICULTIES.indexOf(chart.difficulty);
 const key = chartKey(chart);
 const makeRecord = (score: number): SingleRating => ({
@@ -123,14 +122,6 @@ describe("score achievements", () => {
       : [{ music: { name: chart.title }, difficulty: level, score: 1_009_000, isAllJustice: true }];
     expect(importSourcePayload(payload, source, EMPTY_STATE, catalogByKey).state.scores[key])
       .toMatchObject({ source, score: 1_009_000, combo: "aj" });
-  });
-
-  it("whitelists portal export metadata while excluding account and other raw fields", () => {
-    const result = safeMusicDetails({
-      userData: { token: "synthetic-private-token" },
-      userMusicDetailList: [{ musicId: chart.id, level, scoreMax: 1_009_000, isFullCombo: true, clear: "absolute", privateField: "private" }],
-    }, false);
-    expect(result).toEqual({ userMusicDetailList: [{ musicId: chart.id, level, scoreMax: 1_009_000, combo: "fc", clear: "absolute" }] });
   });
 
   it("merges lower-score achievements without replacing the best score or source", () => {

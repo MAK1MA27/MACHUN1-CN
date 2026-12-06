@@ -18,3 +18,12 @@ describe('workspace import options', () => {
     expect(exec).not.toHaveBeenCalled();
   });
 });
+
+describe('active workspace import source', () => {
+  it.each(['rin', 'munet', 'otogame'])('refuses direct %s imports', async source => {
+    const repository = new WorkspaceRepository({ exec: vi.fn() } as unknown as DatabaseSync);
+    await expect(repository.action({
+      type: 'import', source, raw: '[]', filename: 'scores.json',
+    })).rejects.toMatchObject({ code: 'INVALID_REQUEST', status: 400 });
+  });
+});

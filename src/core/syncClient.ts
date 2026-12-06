@@ -1,5 +1,4 @@
-import type { ExternalScoreSource } from "./sources";
-import type { SourceConnection, SyncOptions, SyncResult } from "../syncTypes";
+import { SYNC_SOURCE, type SourceConnection, type SyncResult } from "../syncTypes";
 
 export const LOCAL_SERVICE_MESSAGE = "无法连接服务，请检查网络及后台服务；当前页面数据保留。";
 
@@ -51,16 +50,16 @@ export function createSyncClient(fetcher: typeof fetch = fetch, signal?: () => A
       }
       return payload.sources;
     },
-    async bind(source: ExternalScoreSource, token?: string): Promise<SourceConnection> {
-      const body = source === "lxns" ? { token: token?.trim() ?? "" } : {};
-      if (source === "lxns" && !body.token) throw new SyncClientError("token_required", "请输入落雪个人 API Token");
-      return (await request<{ connection: SourceConnection }>(`/${source}/bind`, "POST", body)).connection;
+    async bind(token?: string): Promise<SourceConnection> {
+      const body = { token: token?.trim() ?? "" };
+      if (!body.token) throw new SyncClientError("token_required", "请输入落雪个人 API Token");
+      return (await request<{ connection: SourceConnection }>(`/${SYNC_SOURCE}/bind`, "POST", body)).connection;
     },
-    sync(source: ExternalScoreSource, options?: SyncOptions): Promise<SyncResult> {
-      return request<SyncResult>(`/${source}/sync`, "POST", options);
+    sync(): Promise<SyncResult> {
+      return request<SyncResult>(`/${SYNC_SOURCE}/sync`, "POST");
     },
-    async unbind(source: ExternalScoreSource): Promise<SourceConnection> {
-      return (await request<{ connection: SourceConnection }>(`/${source}/binding`, "DELETE")).connection;
+    async unbind(): Promise<SourceConnection> {
+      return (await request<{ connection: SourceConnection }>(`/${SYNC_SOURCE}/binding`, "DELETE")).connection;
     },
   };
 }

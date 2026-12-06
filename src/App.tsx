@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { CatalogChart, ScoreSource, SingleRating } from "./types";
 import { B30_SIZE, chartKey, getB30, getB30Summary, getB30Axis, type RankedScore } from "./core/b30";
-import { CATALOG_DATE, CATALOG_VERSION, catalog, catalogByKey } from "./core/catalog";
+import { CATALOG_DATE, CATALOG_DISPLAY_NAME, CATALOG_VERSION, catalog, catalogByKey } from "./core/catalog";
 import { createB30Export, createB30CandidatesExport, createAjB30Export, createB50Export, downloadB30Json, generateB30Png } from "./core/b30Export";
 import { createDownloadResource, type DownloadResource } from "./core/fileDelivery";
 import { ImageExportDialog } from "./components/ImageExportDialog";
@@ -24,7 +24,6 @@ import { getSongCharts } from "./core/songDetails";
 import { CoverRevisionContext } from "./components/coverRevision";
 import {
   SCORE_SOURCE_LABELS,
-  type ExternalScoreSource,
   type SourceImportReport,
 } from "./core/sources";
 
@@ -45,67 +44,20 @@ interface SourceHelpContent {
   documentationLabel: string;
 }
 
-const SOURCE_HELP: Record<ExternalScoreSource, SourceHelpContent> = {
-  munet: {
-    title: "MuNET 同步与导入",
-    subtitle: "通过本地后台保存网页登录会话，按需同步 CHUNITHM 最高分。",
-    steps: [
-      "使用 pnpm start 启动本地服务，点击 MuNET 卡片中的“绑定账号”。",
-      "在本机弹出的独立浏览器窗口完成登录，等待卡片显示绑定身份。",
-      "点击“同步成绩”；以后可以直接同步，会话失效时重新登录。",
-      "也可导出 MuNET CHUNITHM 存档，再点击“选择 MuNET JSON 文件”离线导入。",
-    ],
-    format: "支持 userMusicDetailList 中的 musicId、level、scoreMax。难度 0–4 依次对应 BAS、ADV、EXP、MAS、ULT。若包含 gameId，必须为 SDHD。",
-    caution: "MuNET 同步或文件导入仅在分数严格高于已有国服成绩时覆盖；同分和较低分保留国服成绩及来源。网页登录会话保存在本机后台。解绑会清除会话，已合并成绩保留。",
-    documentationUrl: "https://github.com/MuNET-OSS/chunithm-data-converter",
-    documentationLabel: "查看 MuNET 兼容格式参考",
-  },
-  rin: {
-    title: "Rin服同步与导入",
-    subtitle: "在 Rin 门户完成登录，由本地后台记住会话并同步已绑定卡片的成绩。",
-    steps: [
-      "点击“绑定账号”，在本机弹出的 Rin 门户窗口完成登录。",
-      "首次绑定前确认门户默认 Aime 卡是目标卡；绑定完成后在卡片中核对账号和卡号。",
-      "点击“同步成绩”，后台使用已绑定卡片导出成绩，不修改门户默认卡。",
-      "离线导入时，在 Rin 门户依次进入“中二节奏 → 设定 → 导出玩家存档”。",
-      "点击“选择 Rin JSON 文件”，导入 chusan_*_exported.json。",
-    ],
-    format: "优先支持 Rin 完整 chusan_*_exported.json：userMusicDetailList[].musicId、level、scoreMax；同时兼容 old/new Rating 响应。",
-    caution: "导出文件可能包含成绩以外的账号数据，请只在本机使用，不要将原始文件公开分享。",
-    documentationUrl: "https://portal.naominet.live/",
-    documentationLabel: "打开 Rin 门户",
-  },
-  otogame: {
-    title: "大饼同步与导入",
-    subtitle: "首次遍历游玩历史建立成绩缓存，之后只读取新的历史记录。",
-    steps: [
-      "点击“绑定账号”，在本机弹出的独立大饼窗口用已关联的 BEMANICN 账号登录。",
-      "等待显示绑定身份后，点击“同步成绩”。",
-      "首次读取当前主卡的全部可用游玩历史并提取最高分；以后只读取上次同步位置之后的新历史。",
-      "历史位置失效时点击“全量校准”；首次历史遍历和校准可能需要等待限流，期间保持页面与服务运行。",
-      "也可在大饼“CHUNiTHM → 乐曲信息 → Rating对象曲”的网络请求中保存 rating 响应为 oto.json。",
-      "点击“选择大饼 JSON 文件”即可离线导入。",
-    ],
-    format: "支持 data.*_rating_list[].music.name、difficulty、score，同时兼容常见 Rating/Record JSON 字段。",
-    caution: "后台使用独立的本机浏览器会话；请勿把 BEMANICN 密码、令牌或 Cookie 写入成绩 JSON。",
-    documentationUrl: "https://u.otogame.net/",
-    documentationLabel: "打开大饼",
-  },
-  lxns: {
-    title: "国服 · 落雪同步方法",
-    subtitle: "将落雪个人 API Token 绑定到本地后台，以后可直接同步成绩。",
-    steps: [
-      "导出文件方法：登录落雪咖啡屋，依次进入“中二节奏 → 成绩管理 → 备份成绩 → 导出成绩”。",
-      "下载 chunithm-scores.csv 后，回到本工具点击“选择落雪 CSV / JSON”并选择该文件。",
-      "API 方法：在落雪账号详情中生成个人 API 密钥，它不是开发者 API Key。",
-      "将个人 API Token 粘贴到输入框，点击“保存 Token”，绑定成功后输入框会清空。",
-      "点击“同步成绩”；以后无需再次输入 Token，只合并更高分。",
-    ],
-    format: "支持 chunithm-scores.csv 的 id、level_index、score、upload_time 列，以及落雪标准 success/code/data JSON。",
-    caution: "Token 由本地后台保存，不写入浏览器成绩存储或导出文件；解绑会清除本机保存的 Token。",
-    documentationUrl: "https://maimai.lxns.net/docs/developer-guide",
-    documentationLabel: "查看个人 API 文档",
-  },
+const SOURCE_HELP: SourceHelpContent = {
+  title: "国服 · 落雪同步方法",
+  subtitle: "将落雪个人 API Token 绑定到本地后台，以后可直接同步成绩。",
+  steps: [
+    "导出文件方法：登录落雪咖啡屋，依次进入“中二节奏 → 成绩管理 → 备份成绩 → 导出成绩”。",
+    "下载 chunithm-scores.csv 后，回到本工具点击“选择落雪 CSV / JSON”并选择该文件。",
+    "API 方法：在落雪账号详情中生成个人 API 密钥，它不是开发者 API Key。",
+    "将个人 API Token 粘贴到输入框，点击“保存 Token”，绑定成功后输入框会清空。",
+    "点击“同步成绩”；以后无需再次输入 Token，只合并更高分。",
+  ],
+  format: "支持 chunithm-scores.csv 的 id、level_index、score、upload_time 列，以及落雪标准 success/code/data JSON。",
+  caution: "Token 由本地后台保存，不写入浏览器成绩存储或导出文件；解绑会清除本机保存的 Token。",
+  documentationUrl: "https://maimai.lxns.net/docs/api/chunithm#个人-api",
+  documentationLabel: "查看个人 API 文档",
 };
 
 const difficultyLabel: Record<RankedScore["difficulty"], string> = {
@@ -149,8 +101,7 @@ function App({ initial, initialNotice }: AppProps) {
   const [imageExport, setImageExport] = useState<{ file: DownloadResource; label: string; missingCovers: number } | null>(null);
   const imageExportRef = useRef<DownloadResource | null>(null);
   const imageGeneration = useRef({ version: 0, running: false });
-  const [pendingSource, setPendingSource] = useState<ExternalScoreSource | null>(null);
-  const [helpSource, setHelpSource] = useState<ExternalScoreSource | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const sourceFileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const sourceSync = useSourceSync((result) => {
@@ -195,13 +146,13 @@ function App({ initial, initialNotice }: AppProps) {
   }, [notice]);
 
   useEffect(() => {
-    if (!helpSource) return;
+    if (!helpOpen) return;
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setHelpSource(null);
+      if (event.key === "Escape") setHelpOpen(false);
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [helpSource]);
+  }, [helpOpen]);
 
   const records = useMemo(
     () => Object.values(localState.scores)
@@ -235,7 +186,7 @@ function App({ initial, initialNotice }: AppProps) {
     try {
       downloadB30Json(records, withCandidates);
       const filename = withCandidates ? "b30-candidates20.json" : "b30.json";
-      setNotice({ kind: "success", text: `${filename} 已导出，可通过大饼 JSON 入口导入` });
+      setNotice({ kind: "success", text: `${filename} 已导出` });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "B30 JSON 导出失败" });
     }
@@ -286,25 +237,19 @@ function App({ initial, initialNotice }: AppProps) {
     }
   };
 
-  const openSourceImport = (source: ExternalScoreSource) => {
-    setPendingSource(source);
-    sourceFileInputRef.current?.click();
-  };
-
   const handleSourceImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !pendingSource) return;
-    const source = pendingSource;
+    if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
       setNotice({ kind: "error", text: "导入文件不能超过 10 MB" });
       return;
     }
     try {
       const raw = await file.text();
-      const result = await workspace.action({ type: "import", source, raw, filename: file.name });
+      const result = await workspace.action({ type: "import", source: "lxns", raw, filename: file.name });
       setNotice({ kind: result.report && result.report.invalidEntries + result.report.unknownCharts > 0 ? "warning" : "success",
-        text: result.report ? `${SCORE_SOURCE_LABELS[source]}导入完成：${sourceReportText(result.report)}` : result.notice ?? "导入完成" });
+        text: result.report ? `${SCORE_SOURCE_LABELS.lxns}导入完成：${sourceReportText(result.report)}` : result.notice ?? "导入完成" });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "来源数据导入失败" });
     }
@@ -338,7 +283,7 @@ function App({ initial, initialNotice }: AppProps) {
           <h1>MACHUN<span>1</span></h1>
         </div>
         <div className="catalog-stamp" aria-label="曲库版本">
-          <span>MATE SNAPSHOT</span>
+          <span>{CATALOG_DISPLAY_NAME}</span>
           <strong>{CATALOG_DATE.replaceAll("-", ".")}</strong>
           <small>{catalog.length.toLocaleString("zh-CN")} CHARTS</small>
         </div>
@@ -386,7 +331,6 @@ function App({ initial, initialNotice }: AppProps) {
             <span>
               <b>02</b>
               <strong>成绩来源</strong>
-              <small>Rin服 / 大饼 / 国服 · 落雪 / MuNET</small>
             </span>
             <span className="source-tools-indicator" aria-hidden="true">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -400,69 +344,6 @@ function App({ initial, initialNotice }: AppProps) {
               <p>{sourceSync.serviceError}</p>
               <button type="button" onClick={() => { void sourceSync.refresh(); }}>重新连接</button>
             </div>}
-            <div className="source-grid">
-            <article className="source-card munet">
-              <div className="source-card-heading">
-                <h3>MuNET</h3>
-                <div className="source-card-tools">
-                  <SourceTag source="munet" />
-                  <button
-                    type="button"
-                    className="source-help-button"
-                    aria-label="查看 MuNET 导入帮助"
-                    title="导入帮助"
-                    onClick={() => setHelpSource("munet")}
-                  >?</button>
-                </div>
-              </div>
-              <SourceSyncControls source="munet" controller={sourceSync} />
-              <div className="source-actions">
-                <button type="button" className="source-import-button" onClick={() => openSourceImport("munet")}>选择 MuNET JSON 文件</button>
-              </div>
-            </article>
-
-            <article className="source-card rin">
-              <div className="source-card-heading">
-                <h3>Rin服</h3>
-                <div className="source-card-tools">
-                  <SourceTag source="rin" />
-                  <button
-                    type="button"
-                    className="source-help-button"
-                    aria-label="查看 Rin服导入帮助"
-                    title="导入帮助"
-                    onClick={() => setHelpSource("rin")}
-                  >?</button>
-                </div>
-              </div>
-              <SourceSyncControls source="rin" controller={sourceSync} />
-              <div className="source-actions">
-                <button type="button" className="source-import-button" onClick={() => openSourceImport("rin")}>选择 Rin JSON 文件</button>
-                <a href="https://portal.naominet.live/" target="_blank" rel="noreferrer">打开 Rin 门户</a>
-              </div>
-            </article>
-
-            <article className="source-card otogame">
-              <div className="source-card-heading">
-                <h3>大饼</h3>
-                <div className="source-card-tools">
-                  <SourceTag source="otogame" />
-                  <button
-                    type="button"
-                    className="source-help-button"
-                    aria-label="查看大饼导入帮助"
-                    title="导入帮助"
-                    onClick={() => setHelpSource("otogame")}
-                  >?</button>
-                </div>
-              </div>
-              <SourceSyncControls source="otogame" controller={sourceSync} />
-              <div className="source-actions">
-                <button type="button" className="source-import-button" onClick={() => openSourceImport("otogame")}>选择大饼 JSON 文件</button>
-                <a href="https://u.otogame.net/" target="_blank" rel="noreferrer">打开大饼</a>
-              </div>
-            </article>
-
             <article className="source-card lxns">
               <div className="source-card-heading">
                 <h3>国服 · 落雪</h3>
@@ -473,17 +354,16 @@ function App({ initial, initialNotice }: AppProps) {
                     className="source-help-button"
                     aria-label="查看国服落雪同步帮助"
                     title="导入帮助"
-                    onClick={() => setHelpSource("lxns")}
+                    onClick={() => setHelpOpen(true)}
                   >?</button>
                 </div>
               </div>
-              <SourceSyncControls source="lxns" controller={sourceSync} />
+              <SourceSyncControls controller={sourceSync} />
               <div className="source-actions split">
-                <button type="button" className="source-import-button" onClick={() => openSourceImport("lxns")}>选择落雪 CSV / JSON</button>
+                <button type="button" className="source-import-button" onClick={() => sourceFileInputRef.current?.click()}>选择落雪 CSV / JSON</button>
                 <a href="https://maimai.lxns.net/docs/api/chunithm" target="_blank" rel="noreferrer">API 文档</a>
               </div>
             </article>
-            </div>
           </div>}
           <input
             ref={sourceFileInputRef}
@@ -523,7 +403,7 @@ function App({ initial, initialNotice }: AppProps) {
                   导出 AJ B30 图片
                 </button>
                 <button type="button" onClick={() => exportB30Image("b50")} disabled={exportingImage}
-                  title="MATE 曲目取 NEW 20，此前版本取 OLD 30，平均 Rating 固定除以 50">
+                  title="国服当前版本曲目取 NEW 20，旧版本曲目取 OLD 30，平均 Rating 固定除以 50">
                   导出 B50 图片
                 </button>
               </div>
@@ -606,7 +486,7 @@ function App({ initial, initialNotice }: AppProps) {
 
       <footer>
         <span>UNOFFICIAL FAN TOOL</span>
-        <p>曲库与曲绘 URL 参考 OTOGE DB 社区数据。本工具与 SEGA CORPORATION 无关。</p>
+        <p>曲库、定数和曲绘来自落雪公开数据。</p>
       </footer>
 
       {selectedSong && <SongDetailsDialog
@@ -655,8 +535,8 @@ function App({ initial, initialNotice }: AppProps) {
         </form>}
       </dialog>
 
-      {helpSource && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setHelpSource(null)}>
+      {helpOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setHelpOpen(false)}>
           <div
             className="modal source-help-modal"
             role="dialog"
@@ -667,31 +547,31 @@ function App({ initial, initialNotice }: AppProps) {
             <div className="source-help-heading">
               <div>
                 <span className="modal-kicker">IMPORT GUIDE</span>
-                <h2 id="source-help-title">{SOURCE_HELP[helpSource].title}</h2>
+                <h2 id="source-help-title">{SOURCE_HELP.title}</h2>
               </div>
-              <button type="button" aria-label="关闭帮助" onClick={() => setHelpSource(null)}>关闭</button>
+              <button type="button" aria-label="关闭帮助" onClick={() => setHelpOpen(false)}>关闭</button>
             </div>
-            <p className="source-help-intro">{SOURCE_HELP[helpSource].subtitle}</p>
+            <p className="source-help-intro">{SOURCE_HELP.subtitle}</p>
             <ol className="source-help-steps">
-              {SOURCE_HELP[helpSource].steps.map((step) => <li key={step}>{step}</li>)}
+              {SOURCE_HELP.steps.map((step) => <li key={step}>{step}</li>)}
             </ol>
             <dl className="source-help-details">
               <div>
                 <dt>支持格式</dt>
-                <dd>{SOURCE_HELP[helpSource].format}</dd>
+                <dd>{SOURCE_HELP.format}</dd>
               </div>
               <div className="caution">
                 <dt>安全提示</dt>
-                <dd>{SOURCE_HELP[helpSource].caution}</dd>
+                <dd>{SOURCE_HELP.caution}</dd>
               </div>
             </dl>
             <div className="source-help-actions">
               <a
-                href={SOURCE_HELP[helpSource].documentationUrl}
+                href={SOURCE_HELP.documentationUrl}
                 target="_blank"
                 rel="noreferrer"
-              >{SOURCE_HELP[helpSource].documentationLabel}</a>
-              <button type="button" onClick={() => setHelpSource(null)}>我知道了</button>
+              >{SOURCE_HELP.documentationLabel}</a>
+              <button type="button" onClick={() => setHelpOpen(false)}>我知道了</button>
             </div>
           </div>
         </div>

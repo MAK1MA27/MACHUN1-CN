@@ -10,14 +10,20 @@ import { SyncError } from "./provider";
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
 const DOWNLOAD_WORKERS = 4;
 const DOWNLOAD_TIMEOUT_MS = 15_000;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 
-function isJpeg(bytes: Buffer): boolean {
-  return bytes.length >= 5 && bytes.length <= MAX_COVER_BYTES
-    && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+function isCover(bytes: Buffer, filename: string): boolean {
+  if (bytes.length > MAX_COVER_BYTES) return false;
+  if (filename.endsWith('.png')) {
+    return bytes.length >= 57 && bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+      && bytes.subarray(-PNG_END.length).equals(PNG_END);
+  }
+  return bytes.length >= 5 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
     && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
 }
 
-async function downloadJpeg(fetcher: typeof fetch, url: string, signal: AbortSignal): Promise<Buffer> {
+async function downloadCover(fetcher: typeof fetch, url: string, filename: string, signal: AbortSignal): Promise<Buffer> {
   const response = await fetcher(url, {
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]),
@@ -42,7 +48,7 @@ async function downloadJpeg(fetcher: typeof fetch, url: string, signal: AbortSig
     reader.releaseLock();
   }
   const data = Buffer.concat(chunks, size);
-  if (!isJpeg(data)) throw new Error("Cover is not a JPEG");
+  if (!isCover(data, filename)) throw new Error("Invalid cover image");
   return data;
 }
 
@@ -122,7 +128,7 @@ export class CoverCache {
         const info = await file.stat();
         if (info.isFile() && info.size <= MAX_COVER_BYTES) {
           const data = await file.readFile();
-          if (isJpeg(data)) {
+          if (isCover(data, filename)) {
             this.cached.add(filename);
             this.failures.delete(filename);
             return data;
@@ -145,7 +151,7 @@ export class CoverCache {
         if (signal.aborted) return;
         try {
           if (await this.read(filename)) continue;
-          const data = await downloadJpeg(this.fetcher, url, signal);
+          const data = await downloadCover(this.fetcher, url, filename, signal);
           signal.throwIfAborted();
           const temporary = join(this.directory, `.${filename}.${randomUUID()}.tmp`);
           try {

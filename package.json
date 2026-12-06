@@ -12,7 +12,7 @@
     "preview": "tsx server/index.ts --preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:browser": "pnpm build && tsx scripts/smoke-ui.ts && tsx scripts/smoke-sessions.ts"
+    "test:browser": "pnpm build && tsx scripts/smoke-ui.ts"
   },
   "dependencies": {
     "fuse.js": "^7.1.0",

@@ -8,7 +8,7 @@ import { catalog, catalogByKey } from '../../src/core/catalog';
 import { calculateChartRating } from '../../src/core/rating';
 import { createFullBackup } from '../../src/core/backup';
 import type { LocalState, SingleRating } from '../../src/types';
-import { SourceStore, type SavedSource } from '../store';
+import { type SavedSource } from '../store';
 import { WorkspaceRepository } from '../workspace';
 import { openLocalDatabase } from './sqlite';
 import { SqliteSourceStore } from './sqliteSourceStore';
@@ -62,7 +62,7 @@ describe('local SQLite workspace', () => {
     const directory = await mkdtemp(join(tmpdir(), 'machun-sqlite-v1-'));
     directories.push(directory);
     const timestamp = '2026-10-04T12:00:00.000Z';
-    const sourceState: SavedSource = {
+    const sourceState = {
       binding: { profile: 'rin-01234567-89ab-cdef-0123-456789abcdef', identity: { id: 'migration-test', label: '测试账号' } },
       lastAttemptAt: timestamp,
       lastSuccessAt: timestamp,
@@ -102,10 +102,9 @@ describe('local SQLite workspace', () => {
 
     const { db, close } = open(directory);
     const workspace = new WorkspaceRepository(db);
-    const sources = new SqliteSourceStore(db, directory);
     expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
     expect(() => db.prepare("UPDATE scores SET difficulty = 'WE'").run()).toThrow('CHECK constraint');
-    await expect(sources.load('rin')).resolves.toEqual(sourceState);
+    expect(db.prepare("SELECT state FROM source_states WHERE source = 'rin'").get()?.state).toBe(JSON.stringify(sourceState));
     await expect(workspace.get()).resolves.toMatchObject({
       revision: 8, legacyMigrated: true, exportNickname: 'Old Player',
       state: {
@@ -155,7 +154,7 @@ describe('local SQLite workspace', () => {
         [basicKey]: { ...beforeRestart.state.scores[basicKey], constant: basic.constant, rating: calculateChartRating(1_007_500, basic.constant) },
       } },
     });
-    await expect(new SqliteSourceStore(restored.db, directory).load('rin')).resolves.toEqual(sourceState);
+    expect(restored.db.prepare("SELECT state FROM source_states WHERE source = 'rin'").get()?.state).toBe(JSON.stringify(sourceState));
   });
 
   it('restores a backup with scores for the entire bundled catalog within the import limits', async () => {
@@ -243,51 +242,43 @@ describe('local SQLite workspace', () => {
 });
 
 describe('local SQLite source state', () => {
-  it('moves legacy binding state into SQLite once while continuing to use the existing profile', async () => {
+  it('moves only the legacy LXNS binding into SQLite and preserves the original files', async () => {
     const { directory, db, close } = await setup();
-    const legacy = new SourceStore(directory);
-    await legacy.initialize();
-    const profile = await legacy.newProfile('otogame');
-    const sessionFile = join(legacy.profilePath(profile), 'existing-session');
-    await writeFile(sessionFile, 'session files remain in place');
-    const identity = { id: 'synthetic-account', label: '测试账号', cardId: 'synthetic-card' };
     const state: SavedSource = {
-      binding: { identity, profile },
+      binding: { identity: { id: 'synthetic-account', label: '测试账号' }, token: 'fake-token' },
       lastAttemptAt: '2026-10-04T12:00:00.000Z',
       lastSuccessAt: '2026-10-04T12:01:00.000Z',
-      otogameCache: {
-        identity,
-        records: [],
-        checkpoint: { timestamp: 1791111111000, boundaryKeys: ['ab'.repeat(32)] },
-      },
     };
-    await legacy.save('otogame', state);
+    const legacy = join(directory, 'lxns.json');
+    const removedSource = join(directory, 'otogame.json');
+    await writeFile(legacy, JSON.stringify(state));
+    await writeFile(removedSource, 'invalid old state');
 
     const store = new SqliteSourceStore(db, directory);
     await store.initialize();
-    expect(store.profilePath(profile)).toBe(legacy.profilePath(profile));
-    expect(await readFile(join(store.profilePath(profile), 'existing-session'), 'utf8')).toBe('session files remain in place');
-    expect(await store.load('otogame')).toEqual(state);
+    expect(await store.load('lxns')).toEqual(state);
+    expect(db.prepare('SELECT source FROM source_states').all()).toEqual([{ source: 'lxns' }]);
 
     const unbound = { binding: null, lastAttemptAt: null, lastSuccessAt: null };
-    await store.save('otogame', unbound);
+    await store.save('lxns', unbound);
     close();
 
     const restored = new SqliteSourceStore(open(directory).db, directory);
     await restored.initialize();
-    expect(await restored.load('otogame')).toEqual(unbound);
-    expect(await legacy.load('otogame')).toEqual(state);
+    expect(await restored.load('lxns')).toEqual(unbound);
+    expect(JSON.parse(await readFile(legacy, 'utf8'))).toEqual(state);
+    expect(await readFile(removedSource, 'utf8')).toBe('invalid old state');
   });
 
   it('keeps source migration retryable when an older binding file cannot be read', async () => {
     const { directory, db } = await setup();
     const store = new SqliteSourceStore(db, directory);
-    await writeFile(join(directory, 'rin.json'), 'invalid data');
+    await writeFile(join(directory, 'lxns.json'), 'invalid data');
     await expect(store.initialize()).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
     expect(db.prepare('SELECT COUNT(*) AS count FROM source_states').get()?.count).toBe(0);
 
-    await rm(join(directory, 'rin.json'));
+    await rm(join(directory, 'lxns.json'));
     await store.initialize();
-    expect(await store.load('rin')).toMatchObject({ binding: null });
+    expect(await store.load('lxns')).toMatchObject({ binding: null });
   });
 });

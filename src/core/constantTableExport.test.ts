@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Difficulty, SingleRating } from "../types";
+import { CATALOG_DISPLAY_NAME } from "./catalog";
 import type { ConstantTableEntry, ConstantTableGroup } from "./constantTable";
 import { generateConstantTablePng } from "./constantTableExport";
 
-vi.mock("./exportBrand", () => ({
-  loadMateLogo: async () => null,
-  drawMateLogo: () => 120,
-}));
+vi.mock(import("./catalog"), async importOriginal => {
+  const actual = await importOriginal();
+  const template = actual.catalog.find(chart => chart.difficulty === "ULT")!;
+  const highCharts = [15.5, 15.6, 15.7, 15.8, 16].map(constant => ({
+    ...template, id: `test-${constant}`, constant, level: constant === 16 ? "16" : "15+",
+  }));
+  return { ...actual, catalog: [...actual.catalog, ...highCharts] };
+});
 
 describe("constant table PNG", () => {
   const texts: Array<{ text: string; x: number; y: number }> = [];
@@ -40,7 +45,7 @@ describe("constant table PNG", () => {
 
   function entry(id: string, difficulty: Difficulty = "MAS", combo?: SingleRating["combo"], played = true, coverUrl = ""): ConstantTableEntry {
     return {
-      chart: { id, title: `Song ${id}`, difficulty, constant: 14, genre: "ORIGINAL", version: "MATE", nickname: [], coverUrl, bpm: 180,
+      chart: { id, title: `Song ${id}`, difficulty, constant: 14, genre: "ORIGINAL", version: "X-VERSE", nickname: [], coverUrl, bpm: 180,
         notes: { total: 0, tap: 0, hold: 0, slide: 0, air: 0, flick: 0 } },
       record: played ? { id, title: `Song ${id}`, difficulty, constant: 14, score: 1_009_000, rating: 16.15, source: "rin", updatedAt: "2026-11-01T00:00:00.000Z", ...(combo ? { combo } : {}) } : undefined,
       releaseDate: "2026-01-01",
@@ -113,7 +118,7 @@ describe("constant table PNG", () => {
     ]));
   });
 
-  it("keeps each constant group separate and places the title after the logo without a nickname or branding date line", async () => {
+  it("keeps each constant group separate and places the title after the CN version without a player caption", async () => {
     const opts = options(); opts.filters.constants = ["14.0", "14.1"];
     await generateConstantTablePng([{ constant: "14.1", entries: [entry("new", "ULT")] }, { constant: "14.0", entries: [entry("old", "EXP")] }], opts);
     const first = texts.find(text => text.text === "14.1")!, second = texts.find(text => text.text === "14.0")!;
@@ -122,7 +127,9 @@ describe("constant table PNG", () => {
     expect(lines[0]).toBeGreaterThan(covers()[0].y + covers()[0].height);
     expect(lines[0]).toBeLessThan(second.y);
     const title = texts.find(text => text.text === "定数表")!;
-    expect(title.x).toBe(40 + 120 + 22);
+    const brand = texts.find(text => text.text === CATALOG_DISPLAY_NAME)!;
+    expect(brand.x).toBe(40);
+    expect(title.x).toBe(brand.x + Math.max("CHUNITHM".length, CATALOG_DISPLAY_NAME.length) * 8 + 22);
     expect(title.y).toBe(76);
     expect(texts.map(text => text.text)).not.toContain("测试玩家");
     expect(texts.map(text => text.text)).not.toContain("神秘游客");
@@ -156,11 +163,11 @@ describe("constant table PNG", () => {
   });
 
   it("loads duplicate catalog covers through the local route and counts missing images once", async () => {
-    const url = "https://otoge-db.net/chunithm/jacket/same.jpg";
+    const url = "https://assets2.lxns.net/chunithm/jacket/456.png";
     const entries = [entry("a", "MAS", undefined, true, url), entry("b", "EXP", undefined, true, url)];
     imageMode = "error";
     const result = await generateConstantTablePng(group(entries), options());
-    expect(imageUrls).toEqual(["/api/covers/same.jpg"]);
+    expect(imageUrls).toEqual(["/api/covers/456.png"]);
     expect(result.missingCovers).toBe(1);
     expect(texts.filter(text => text.text === "NO COVER")).toHaveLength(2);
   });
