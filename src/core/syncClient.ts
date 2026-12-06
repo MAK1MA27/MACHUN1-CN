@@ -1,3 +1,5 @@
+import { isIosApp } from "./iosBridge";
+import { iosApiFetch } from "./iosWorkspace";
 import { SYNC_SOURCE, type SourceConnection, type SyncResult } from "../syncTypes";
 
 export const LOCAL_SERVICE_MESSAGE = "无法连接服务，请检查网络及后台服务；当前页面数据保留。";
@@ -14,7 +16,7 @@ export function createSyncClient(fetcher: typeof fetch = fetch, signal?: () => A
     const requestSignal = signal?.();
     let response: Response;
     try {
-      response = await fetcher(`/api/sources${path}`, {
+      response = await (isIosApp() ? iosApiFetch : fetcher)(`/api/sources${path}`, {
         method,
         ...(requestSignal ? { signal: requestSignal } : {}),
         headers: method === "GET"

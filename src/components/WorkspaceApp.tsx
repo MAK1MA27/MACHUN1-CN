@@ -5,6 +5,7 @@ import { workspaceClient } from '../core/workspaceClient';
 import { installCatalogSnapshot } from '../core/catalog';
 import { installSongChartDetails } from '../core/songDetails';
 import { loadLocalState } from '../core/storage';
+import { isIosApp } from '../core/iosBridge';
 
 type LoadState =
   | { status: 'loading' }
@@ -27,7 +28,7 @@ export function WorkspaceApp() {
         installSongChartDetails(snapshot.details);
         let initial = workspace;
         let notice: string | undefined;
-        if (!workspace.legacyMigrated) {
+        if (!isIosApp() && !workspace.legacyMigrated) {
           try {
             const legacy = loadLocalState(window.localStorage);
             if (Object.keys(legacy.scores).length || Object.keys(legacy.nicknameOverrides).length) {

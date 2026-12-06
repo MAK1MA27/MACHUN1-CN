@@ -42,3 +42,25 @@ pnpm build
 `pnpm dev` 的网页端口为 4399，API 端口为 4398。网页通过 Vite 代理访问 API。构建后可用 `pnpm preview` 在本机预览，默认端口为 4400。
 
 浏览器验证使用 Playwright Chromium。执行 `pnpm browser:install` 后运行 `pnpm test:browser`。
+
+<a id="ios-build"></a>
+
+## 构建 iPhone 应用
+
+在安装了 Xcode 的 Mac 上，安装项目依赖后在项目根目录执行以下命令。应用最低支持 iOS 17。
+
+```bash
+pnpm ios:ipa
+```
+
+输出为 `release/ios/MACHUN1-CN-unsigned.ipa`。真机安装需要 Apple 签名和与 `com.mak1ma.machun1cn` 匹配的描述文件。已有 Xcode 导出配置时，可让脚本归档并导出签名包。
+
+```bash
+MACHUN_IOS_DEVELOPMENT_TEAM=YOUR_TEAM_ID \
+MACHUN_IOS_EXPORT_OPTIONS=/path/to/ExportOptions.plist \
+pnpm ios:ipa
+```
+
+签名包输出为 `release/ios/MACHUN1-CN.ipa`。运行 `pnpm ios:simulator` 可构建模拟器应用。
+
+iPhone 版内置曲库并独立保存成绩。落雪同步和远程曲绘需要联网，下载后的封面可离线使用。导入时通过系统文件选择器打开 CSV 或 JSON，备份可保存到「文件」，图片也可通过系统分享。

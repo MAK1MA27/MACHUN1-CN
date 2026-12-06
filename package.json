@@ -8,6 +8,8 @@
     "start": "pnpm build && tsx server/index.ts",
     "browser:install": "playwright install chromium",
     "catalog:refresh": "node scripts/refresh-catalog.mjs",
+    "ios:ipa": "node scripts/build-ios.mjs ipa",
+    "ios:simulator": "node scripts/build-ios.mjs simulator",
     "build": "tsc -b && vite build",
     "preview": "tsx server/index.ts --preview",
     "test": "vitest run",

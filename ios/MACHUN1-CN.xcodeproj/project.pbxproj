@@ -1,0 +1,127 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000064 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunApp.swift; sourceTree = "<group>";};
+		000000000000000000000065 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunViewController.swift; sourceTree = "<group>";};
+		000000000000000000000066 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunAssetHandler.swift; sourceTree = "<group>";};
+		000000000000000000000067 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunFileExporter.swift; sourceTree = "<group>";};
+		000000000000000000000068 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunNativeServices.swift; sourceTree = "<group>";};
+		000000000000000000000069 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachunCoverStore.swift; sourceTree = "<group>";};
+		00000000000000000000006A = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
+		00000000000000000000006B = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>";};
+		0000000000000000000000C8 = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* MachunApp.swift */;};
+		0000000000000000000000C9 = {isa = PBXBuildFile; fileRef = 000000000000000000000065 /* MachunViewController.swift */;};
+		0000000000000000000000CA = {isa = PBXBuildFile; fileRef = 000000000000000000000066 /* MachunAssetHandler.swift */;};
+		0000000000000000000000CB = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* MachunFileExporter.swift */;};
+		0000000000000000000000CC = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* MachunNativeServices.swift */;};
+		0000000000000000000000CD = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* MachunCoverStore.swift */;};
+		0000000000000000000000CE = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* Assets.xcassets */;};
+		0000000000000000000000CF = {isa = PBXBuildFile; fileRef = 00000000000000000000006B /* www */;};
+		000000000000000000000001 = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1;
+			LastSwiftUpdateCheck = 2700;
+			LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 000000000000000000000009;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", en, Base,);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000005,);
+		};
+		000000000000000000000002 = {isa = PBXGroup; children = (000000000000000000000064, 000000000000000000000065, 000000000000000000000066, 000000000000000000000067, 000000000000000000000068, 000000000000000000000069, 00000000000000000000006A, 00000000000000000000006B, 000000000000000000000003,); sourceTree = "<group>";};
+		000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000004,); name = Products; sourceTree = "<group>";};
+		000000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MACHUN1-CN.app"; sourceTree = BUILT_PRODUCTS_DIR;};
+		000000000000000000000005 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000000A;
+			buildPhases = (000000000000000000000006, 000000000000000000000008, 000000000000000000000007,);
+			buildRules = ();
+			dependencies = ();
+			name = "MACHUN1-CN";
+			productName = "MACHUN1-CN";
+			productReference = 000000000000000000000004;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000C8, 0000000000000000000000C9, 0000000000000000000000CA, 0000000000000000000000CB, 0000000000000000000000CC, 0000000000000000000000CD,); runOnlyForDeploymentPostprocessing = 0;};
+		000000000000000000000007 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000CE, 0000000000000000000000CF,); runOnlyForDeploymentPostprocessing = 0;};
+		000000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		000000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000B, 00000000000000000000000C,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		00000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000D, 00000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		00000000000000000000000B = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		00000000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		00000000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "MACHUN1-CN";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mak1ma.machun1cn;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		00000000000000000000000E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "MACHUN1-CN";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3",);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mak1ma.machun1cn;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+	};
+	rootObject = 000000000000000000000001;
+}

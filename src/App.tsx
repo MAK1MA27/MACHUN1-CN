@@ -183,13 +183,23 @@ function App({ initial, initialNotice }: AppProps) {
     } catch { /* Workspace banner retains the error and current data. */ }
   };
 
-  const exportB30Json = (withCandidates = false) => {
+  const exportB30Json = async (withCandidates = false) => {
     try {
-      downloadB30Json(records, withCandidates);
+      if (await downloadB30Json(records, withCandidates) === "cancelled") return;
       const filename = withCandidates ? "b30-candidates20.json" : "b30.json";
       setNotice({ kind: "success", text: `${filename} 已导出` });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "B30 JSON 导出失败" });
+    }
+  };
+
+  const exportBackup = async () => {
+    try {
+      if (await downloadFullBackup(createFullBackup(localState, CATALOG_VERSION)) === "completed") {
+        setNotice({ kind: "success", text: "备份已保存。" });
+      }
+    } catch (error) {
+      setNotice({ kind: "error", text: error instanceof Error ? error.message : "备份导出失败" });
     }
   };
 
@@ -310,7 +320,7 @@ function App({ initial, initialNotice }: AppProps) {
           </div>
           <div className="account-data-actions">
             <button type="button" disabled={workspace.busy} onClick={() => backupInputRef.current?.click()}>导入备份</button>
-            <button type="button" onClick={() => { downloadFullBackup(createFullBackup(localState, CATALOG_VERSION)); }}>导出备份</button>
+            <button type="button" onClick={() => { void exportBackup(); }}>导出备份</button>
             <button type="button" disabled={covers.disabled} onClick={() => { void covers.start(); }}>{covers.label}</button>
             <button type="button" className="account-clear-data" disabled={workspace.busy} onClick={() => { void resetAllData(); }}>清除数据</button>
           </div>
@@ -391,8 +401,8 @@ function App({ initial, initialNotice }: AppProps) {
                 {nicknameTooLong && <span id="export-nickname-hint" role="alert">昵称最多 32 个字符。</span>}
               </form>
               <div className="b30-export-actions">
-                <button type="button" onClick={() => exportB30Json()}>导出 B30 JSON</button>
-                <button type="button" onClick={() => exportB30Json(true)}>导出 B30 + 候选20 JSON</button>
+                <button type="button" onClick={() => { void exportB30Json(); }}>导出 B30 JSON</button>
+                <button type="button" onClick={() => { void exportB30Json(true); }}>导出 B30 + 候选20 JSON</button>
                 <button type="button" className="primary" onClick={() => exportB30Image()} disabled={exportingImage}>
                   {exportingImage ? "正在生成图片" : "导出 B30 图片"}
                 </button>
