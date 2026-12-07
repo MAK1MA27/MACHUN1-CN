@@ -193,21 +193,22 @@ function App({ initial, initialNotice }: AppProps) {
     <div className="app-shell">
       <header className="site-header">
         <div className="brand-block">
-          <span className="eyebrow">MACHUN1 RATING WORKSPACE</span>
           <h1>MACHUN<span>1</span></h1>
-        </div>
-        <div className="site-header-tools">
           <div className="catalog-stamp" aria-label="曲库版本">
             <span>{CATALOG_DISPLAY_NAME}</span>
-            <strong>{CATALOG_DATE.replaceAll("-", ".")}</strong>
-            <small>{catalog.length.toLocaleString("zh-CN")} CHARTS</small>
+            <time dateTime={CATALOG_DATE}>{CATALOG_DATE.replaceAll("-", ".")}</time>
+            <span className="catalog-count">{catalog.length.toLocaleString("zh-CN")} 张</span>
           </div>
-          <WorkspaceSettings covers={covers} sourceSync={sourceSync} onOpenChange={setSettingsOpen}
-            onImportSource={file => { void handleSourceImport(file); }}
-            feedback={settingsOpen && notice && <p className={`settings-feedback ${notice.kind}`} role="status">{notice.text}</p>} />
+        </div>
+        <div className="site-header-tools">
+          <WorkspaceNavigation activePanel={activePanel} onSelect={selectPanel} />
+          <div className="site-header-settings">
+            <WorkspaceSettings covers={covers} sourceSync={sourceSync} onOpenChange={setSettingsOpen}
+              onImportSource={file => { void handleSourceImport(file); }}
+              feedback={settingsOpen && notice && <p className={`settings-feedback ${notice.kind}`} role="status">{notice.text}</p>} />
+          </div>
         </div>
       </header>
-      <WorkspaceNavigation activePanel={activePanel} onSelect={selectPanel} />
 
       {workspace.error && (
         <div className="status-banner error" role="alert">
