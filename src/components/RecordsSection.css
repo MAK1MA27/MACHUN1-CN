@@ -447,6 +447,7 @@
     padding-top: 10px;
     border-top: 1px solid var(--line-soft);
   }
+  .records-browser .record-table .records-actions-cell:empty { display: none; }
   .records-browser .row-actions { width: 100%; gap: 8px; }
   .records-browser .row-actions button {
     flex: 1 1 auto;
@@ -454,9 +455,8 @@
     border-radius: 9px;
     padding: 9px 12px;
     font-size: 0.8rem;
+    background: var(--surface-2);
   }
-  .records-browser .row-actions button:not(.delete) { background: var(--surface-2); }
-  .records-browser .row-actions button.delete { flex: 0 0 70px; }
   .records-browser .record-table .table-empty {
     grid-column: 1 / -1;
     padding: 24px 8px;

@@ -1,21 +1,21 @@
 import {
-  type ChangeEvent,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { CatalogChart, ScoreSource, SingleRating } from "./types";
+import type { CatalogChart } from "./types";
 import { B30_SIZE, chartKey, getB30, getB30Summary, getB30Axis, type RankedScore } from "./core/b30";
 import { CATALOG_DATE, CATALOG_DISPLAY_NAME, CATALOG_VERSION, catalog, catalogByKey } from "./core/catalog";
-import { createB30Export, createB30CandidatesExport, createAjB30Export, createB50Export, downloadB30Json, generateB30Png } from "./core/b30Export";
+import { createB30Export, createB30CandidatesExport, createAjB30Export, createB50Export, generateB30Png } from "./core/b30Export";
 import { createDownloadResource, type DownloadResource } from "./core/fileDelivery";
 import { ImageExportDialog } from "./components/ImageExportDialog";
 import type { WorkspaceSnapshot } from "./accountTypes";
 import { useWorkspace } from "./components/useWorkspace";
 import { useCoverDownload } from "./components/useCoverDownload";
-import { createFullBackup, downloadFullBackup } from "./core/backup";
-import { SourceSyncControls, useSourceSync } from "./components/SourceSyncControls";
+import { useSourceSync } from "./components/SourceSyncControls";
+import { WorkspaceNavigation, workspacePanelId, type WorkspacePanel } from "./components/WorkspaceNavigation";
+import { WorkspaceSettings } from "./components/WorkspaceSettings";
 import { RecordsSection } from "./components/RecordsSection";
 import { ScoreBadges } from "./components/ScoreBadges";
 import { ConstantTableSection } from "./components/ConstantTableSection";
@@ -35,41 +35,11 @@ interface Notice {
   text: string;
 }
 
-interface SourceHelpContent {
-  title: string;
-  subtitle: string;
-  steps: string[];
-  format: string;
-  caution: string;
-  documentationUrl: string;
-  documentationLabel: string;
-}
-
-const SOURCE_HELP: SourceHelpContent = {
-  title: "国服 · 落雪同步方法",
-  subtitle: "将落雪个人 API Token 绑定到本地后台，以后可直接同步成绩。",
-  steps: [
-    "导出文件方法：登录落雪咖啡屋，依次进入“中二节奏 → 成绩管理 → 备份成绩 → 导出成绩”。",
-    "下载 chunithm-scores.csv 后，回到本工具点击“选择落雪 CSV / JSON”并选择该文件。",
-    "API 方法：在落雪账号详情中生成个人 API 密钥，它不是开发者 API Key。",
-    "将个人 API Token 粘贴到输入框，点击“保存 Token”，绑定成功后输入框会清空。",
-    "点击“同步成绩”；以后无需再次输入 Token，只合并更高分。",
-  ],
-  format: "支持 chunithm-scores.csv 的 id、level_index、score、upload_time 列，以及落雪标准 success/code/data JSON。",
-  caution: "Token 由本地后台保存，不写入浏览器成绩存储或导出文件；解绑会清除本机保存的 Token。",
-  documentationUrl: "https://maimai.lxns.net/docs/api/chunithm#个人-api",
-  documentationLabel: "查看个人 API 文档",
-};
-
 const difficultyLabel: Record<RankedScore["difficulty"], string> = {
   EXP: "EXPERT",
   MAS: "MASTER",
   ULT: "ULTIMA",
 };
-
-function SourceTag({ source }: { source: ScoreSource }) {
-  return <span className={`score-source ${source}`}>{SCORE_SOURCE_LABELS[source]}</span>;
-}
 
 function sourceReportText(report: SourceImportReport): string {
   const changed = report.importedScores + report.updatedScores;
@@ -84,9 +54,8 @@ interface AppProps {
 function App({ initial, initialNotice }: AppProps) {
   const workspace = useWorkspace(initial);
   const localState = workspace.snapshot.state;
-  const [exportNickname, setExportNickname] = useState(initial.exportNickname);
-  const savedExportNickname = workspace.snapshot.exportNickname;
-  const nicknameTooLong = Array.from(exportNickname.trim()).length > 32;
+  const [activePanel, setActivePanel] = useState<WorkspacePanel>("b30");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(initialNotice ? { kind: "warning", text: initialNotice } : null);
   const covers = useCoverDownload(setNotice);
   const [selectedSong, setSelectedSong] = useState<CatalogChart | null>(null);
@@ -94,17 +63,13 @@ function App({ initial, initialNotice }: AppProps) {
     ...catalog.filter(chart => chart.id === selectedSong.id).flatMap(chart => chart.nickname),
     ...(localState.nicknameOverrides[selectedSong.id] ?? []),
   ].map(alias => alias.trim()).filter(Boolean))] : [], [selectedSong, localState.nicknameOverrides]);
-  const [editing, setEditing] = useState<{ key: string; title: string; difficulty: string; score: string; isNew: boolean } | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  const editDialogRef = useRef<HTMLDialogElement>(null);
-  const [sourceToolsOpen, setSourceToolsOpen] = useState(false);
+  const [scoreEntry, setScoreEntry] = useState<{ chart: CatalogChart; score: string } | null>(null);
+  const [scoreEntryError, setScoreEntryError] = useState<string | null>(null);
+  const scoreEntryDialogRef = useRef<HTMLDialogElement>(null);
   const [exportingImage, setExportingImage] = useState(false);
   const [imageExport, setImageExport] = useState<{ file: DownloadResource; label: string; missingCovers: number } | null>(null);
   const imageExportRef = useRef<DownloadResource | null>(null);
   const imageGeneration = useRef({ version: 0, running: false });
-  const [helpOpen, setHelpOpen] = useState(false);
-  const sourceFileInputRef = useRef<HTMLInputElement>(null);
-  const backupInputRef = useRef<HTMLInputElement>(null);
   const sourceSync = useSourceSync((result) => {
     if (!result.workspace) throw new Error("同步未返回已保存的工作区，请更新本地服务后重试。");
     workspace.apply(result.workspace);
@@ -112,20 +77,12 @@ function App({ initial, initialNotice }: AppProps) {
       text: `${SCORE_SOURCE_LABELS[result.source]}同步完成：${sourceReportText(result.report)}` });
   });
 
-  useEffect(() => { setExportNickname(savedExportNickname); }, [savedExportNickname]);
-
-  const saveExportNickname = async () => {
-    if (workspace.busy || nicknameTooLong) return;
-    try {
-      const result = await workspace.action({ type: "export-nickname", nickname: exportNickname });
-      setNotice({ kind: "success", text: result.notice ?? "导出昵称已保存。" });
-    } catch { /* Keep the draft and show the workspace save error. */ }
-  };
+  const imageExportDisabled = exportingImage || sourceSync.loading;
 
   useEffect(() => {
-    if (editing && !editDialogRef.current?.open) editDialogRef.current?.showModal();
-    if (!editing) editDialogRef.current?.close();
-  }, [editing]);
+    if (scoreEntry && !scoreEntryDialogRef.current?.open) scoreEntryDialogRef.current?.showModal();
+    if (!scoreEntry) scoreEntryDialogRef.current?.close();
+  }, [scoreEntry]);
 
   useEffect(() => () => {
     imageGeneration.current.version++;
@@ -145,15 +102,6 @@ function App({ initial, initialNotice }: AppProps) {
     const timeout = window.setTimeout(() => setNotice(null), 4_000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
-
-  useEffect(() => {
-    if (!helpOpen) return;
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setHelpOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [helpOpen]);
 
   const records = useMemo(
     () => Object.values(localState.scores)
@@ -175,34 +123,6 @@ function App({ initial, initialNotice }: AppProps) {
       scaleSpan: axis.span,
     };
   }, [b30, summary.average]);
-  const deleteRecord = async (record: SingleRating) => {
-    if (!window.confirm(`确认删除《${record.title}》${record.difficulty} 的成绩？`)) return;
-    try {
-      const result = await workspace.action({ type: "delete", key: chartKey(record) });
-      setNotice({ kind: "success", text: result.notice ?? "成绩已删除" });
-    } catch { /* Workspace banner retains the error and current data. */ }
-  };
-
-  const exportB30Json = async (withCandidates = false) => {
-    try {
-      if (await downloadB30Json(records, withCandidates) === "cancelled") return;
-      const filename = withCandidates ? "b30-candidates20.json" : "b30.json";
-      setNotice({ kind: "success", text: `${filename} 已导出` });
-    } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "B30 JSON 导出失败" });
-    }
-  };
-
-  const exportBackup = async () => {
-    try {
-      if (await downloadFullBackup(createFullBackup(localState, CATALOG_VERSION)) === "completed") {
-        setNotice({ kind: "success", text: "备份已保存。" });
-      }
-    } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "备份导出失败" });
-    }
-  };
-
   const exportB30Image = async (mode: "b30" | "candidates" | "aj" | "b50" = "b30") => {
     if (imageGeneration.current.running) return;
     imageGeneration.current.running = true;
@@ -222,7 +142,7 @@ function App({ initial, initialNotice }: AppProps) {
         setNotice({ kind: "warning", text: "暂无定数 13.0+ 的 AJ 或 AJC 成绩。" });
         return;
       }
-      const result = await generateB30Png(data, { nickname: savedExportNickname });
+      const result = await generateB30Png(data, { nickname: sourceSync.connection.identity?.label });
       if (version !== imageGeneration.current.version) return;
       const file = createDownloadResource(result.blob, result.filename);
       imageExportRef.current?.dispose();
@@ -248,10 +168,7 @@ function App({ initial, initialNotice }: AppProps) {
     }
   };
 
-  const handleSourceImport = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  const handleSourceImport = async (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
       setNotice({ kind: "error", text: "导入文件不能超过 10 MB" });
       return;
@@ -266,24 +183,10 @@ function App({ initial, initialNotice }: AppProps) {
     }
   };
 
-  const resetAllData = async () => {
-    if (!window.confirm("确认清空本机的全部成绩和个人别名？此操作无法撤销。")) return;
-    try {
-      const result = await workspace.action({ type: "clear" });
-      setNotice({ kind: "success", text: result.notice ?? "本地数据已清空" });
-    } catch { /* Do not clear data before the database confirms the operation. */ }
-  };
-
-  const handleBackupImport = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { setNotice({ kind: "error", text: "备份不能超过 10 MB" }); return; }
-    if (!window.confirm("确认用备份替换本机的全部成绩和个人别名？")) return;
-    try {
-      const result = await workspace.action({ type: "backup", raw: await file.text(), mode: "replace" });
-      setNotice({ kind: "success", text: result.notice ?? "备份导入完成" });
-    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "备份导入失败" }); }
+  const selectPanel = (panel: WorkspacePanel) => {
+    if (panel === activePanel) return;
+    setActivePanel(panel);
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   return (<CoverRevisionContext.Provider value={covers.revision}>
@@ -293,12 +196,18 @@ function App({ initial, initialNotice }: AppProps) {
           <span className="eyebrow">MACHUN1 RATING WORKSPACE</span>
           <h1>MACHUN<span>1</span></h1>
         </div>
-        <div className="catalog-stamp" aria-label="曲库版本">
-          <span>{CATALOG_DISPLAY_NAME}</span>
-          <strong>{CATALOG_DATE.replaceAll("-", ".")}</strong>
-          <small>{catalog.length.toLocaleString("zh-CN")} CHARTS</small>
+        <div className="site-header-tools">
+          <div className="catalog-stamp" aria-label="曲库版本">
+            <span>{CATALOG_DISPLAY_NAME}</span>
+            <strong>{CATALOG_DATE.replaceAll("-", ".")}</strong>
+            <small>{catalog.length.toLocaleString("zh-CN")} CHARTS</small>
+          </div>
+          <WorkspaceSettings covers={covers} sourceSync={sourceSync} onOpenChange={setSettingsOpen}
+            onImportSource={file => { void handleSourceImport(file); }}
+            feedback={settingsOpen && notice && <p className={`settings-feedback ${notice.kind}`} role="status">{notice.text}</p>} />
         </div>
       </header>
+      <WorkspaceNavigation activePanel={activePanel} onSelect={selectPanel} />
 
       {workspace.error && (
         <div className="status-banner error" role="alert">
@@ -310,110 +219,27 @@ function App({ initial, initialNotice }: AppProps) {
         </div>
       )}
 
-      {notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>}
+      {!settingsOpen && notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>}
 
-      <main>
-        <section className="account-data-toolbar" aria-labelledby="account-data-title">
-          <div className="account-data-heading">
-            <span className="section-index">01</span>
-            <h2 id="account-data-title">本地数据</h2>
-          </div>
-          <div className="account-data-actions">
-            <button type="button" disabled={workspace.busy} onClick={() => backupInputRef.current?.click()}>导入备份</button>
-            <button type="button" onClick={() => { void exportBackup(); }}>导出备份</button>
-            <button type="button" disabled={covers.disabled} onClick={() => { void covers.start(); }}>{covers.label}</button>
-            <button type="button" className="account-clear-data" disabled={workspace.busy} onClick={() => { void resetAllData(); }}>清除数据</button>
-          </div>
-          <input ref={backupInputRef} type="file" accept=".json,application/json" hidden onChange={event => { void handleBackupImport(event); }} />
-        </section>
-
-        <section
-          className={`source-tools-section ${sourceToolsOpen ? "open" : ""}`}
-          id="score-sources"
-        >
-          <button
-            type="button"
-            className="source-tools-toggle"
-            aria-label={sourceToolsOpen ? "收起成绩来源" : "展开成绩来源"}
-            aria-expanded={sourceToolsOpen}
-            aria-controls="source-tools-content"
-            onClick={() => setSourceToolsOpen((open) => !open)}
-          >
-            <span>
-              <b>02</b>
-              <strong>成绩来源</strong>
-            </span>
-            <span className="source-tools-indicator" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m5 7.5 5 5 5-5" />
-              </svg>
-            </span>
-          </button>
-
-          {sourceToolsOpen && <div className="source-tools-content" id="source-tools-content">
-            {sourceSync.serviceError && <div className="source-service-error" role="alert">
-              <p>{sourceSync.serviceError}</p>
-              <button type="button" onClick={() => { void sourceSync.refresh(); }}>重新连接</button>
-            </div>}
-            <article className="source-card lxns">
-              <div className="source-card-heading">
-                <h3>国服 · 落雪</h3>
-                <div className="source-card-tools">
-                  <SourceTag source="lxns" />
-                  <button
-                    type="button"
-                    className="source-help-button"
-                    aria-label="查看国服落雪同步帮助"
-                    title="导入帮助"
-                    onClick={() => setHelpOpen(true)}
-                  >?</button>
-                </div>
-              </div>
-              <SourceSyncControls controller={sourceSync} />
-              <div className="source-actions split">
-                <button type="button" className="source-import-button" onClick={() => sourceFileInputRef.current?.click()}>选择落雪 CSV / JSON</button>
-                <a href="https://maimai.lxns.net/docs/api/chunithm" target="_blank" rel="noreferrer">API 文档</a>
-              </div>
-            </article>
-          </div>}
-          <input
-            ref={sourceFileInputRef}
-            type="file"
-            accept="application/json,text/csv,.json,.csv"
-            hidden
-            onChange={handleSourceImport}
-          />
-        </section>
-
-        <section className="b30-section">
+      <main className="workspace-main">
+        <section id={workspacePanelId("b30")} className="b30-section" aria-labelledby="b30-title" hidden={activePanel !== "b30"}>
           <div className="section-heading">
             <div>
-              <span className="section-index">03</span>
-              <h2>BEST 30</h2>
+              <h2 id="b30-title">BEST 30</h2>
             </div>
             <div className="b30-heading-tools">
-              <form className="b30-export-settings" onSubmit={(event) => { event.preventDefault(); void saveExportNickname(); }}>
-                <label htmlFor="export-nickname">导出昵称</label>
-                <input id="export-nickname" value={exportNickname} onChange={(event) => setExportNickname(event.target.value)}
-                  placeholder="选填" maxLength={64} disabled={workspace.busy}
-                  aria-describedby={nicknameTooLong ? "export-nickname-hint" : undefined} aria-invalid={nicknameTooLong || undefined} />
-                <button type="submit" disabled={workspace.busy || nicknameTooLong || exportNickname.trim() === savedExportNickname}>保存</button>
-                {nicknameTooLong && <span id="export-nickname-hint" role="alert">昵称最多 32 个字符。</span>}
-              </form>
               <div className="b30-export-actions">
-                <button type="button" onClick={() => { void exportB30Json(); }}>导出 B30 JSON</button>
-                <button type="button" onClick={() => { void exportB30Json(true); }}>导出 B30 + 候选20 JSON</button>
-                <button type="button" className="primary" onClick={() => exportB30Image()} disabled={exportingImage}>
+                <button type="button" className="primary" onClick={() => exportB30Image()} disabled={imageExportDisabled}>
                   {exportingImage ? "正在生成图片" : "导出 B30 图片"}
                 </button>
-                <button type="button" onClick={() => exportB30Image("candidates")} disabled={exportingImage}>
+                <button type="button" onClick={() => exportB30Image("candidates")} disabled={imageExportDisabled}>
                   导出 B30 + 候选20 图片
                 </button>
-                <button type="button" onClick={() => exportB30Image("aj")} disabled={exportingImage}
+                <button type="button" onClick={() => exportB30Image("aj")} disabled={imageExportDisabled}
                   title="统计定数 13.0+ 的 AJ / AJC 谱面，按单曲 Rating 取前 30">
                   导出 AJ B30 图片
                 </button>
-                <button type="button" onClick={() => exportB30Image("b50")} disabled={exportingImage}
+                <button type="button" onClick={() => exportB30Image("b50")} disabled={imageExportDisabled}
                   title="国服当前版本曲目取 NEW 20，旧版本曲目取 OLD 30，平均 Rating 固定除以 50">
                   导出 B50 图片
                 </button>
@@ -481,19 +307,24 @@ function App({ initial, initialNotice }: AppProps) {
           </div>
         </section>
 
-        <RecordsSection
-          scores={localState.scores}
-          nicknameOverrides={localState.nicknameOverrides}
-          disabled={workspace.busy}
-          onEdit={(chart, record) => {
-            setEditError(null);
-            setEditing({ key: chartKey(chart), title: chart.title, difficulty: chart.difficulty, score: record ? String(record.score) : "", isNew: !record });
-          }}
-          onDelete={deleteRecord}
-          onOpenSong={setSelectedSong}
-        />
-        <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} />
-        <TitleSection scores={localState.scores} onOpenSong={setSelectedSong} />
+        <div id={workspacePanelId("records")} hidden={activePanel !== "records"}>
+          <RecordsSection
+            scores={localState.scores}
+            nicknameOverrides={localState.nicknameOverrides}
+            disabled={workspace.busy}
+            onEnterScore={(chart) => {
+              setScoreEntryError(null);
+              setScoreEntry({ chart, score: "" });
+            }}
+            onOpenSong={setSelectedSong}
+          />
+        </div>
+        <div id={workspacePanelId("constants")} hidden={activePanel !== "constants"}>
+          <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} active={activePanel === "constants"} />
+        </div>
+        <div id={workspacePanelId("titles")} hidden={activePanel !== "titles"}>
+          <TitleSection scores={localState.scores} onOpenSong={setSelectedSong} />
+        </div>
       </main>
 
       <footer>
@@ -511,83 +342,40 @@ function App({ initial, initialNotice }: AppProps) {
         onClose={() => setSelectedSong(null)}
       />}
 
-      {imageExport && <ImageExportDialog
+      {activePanel === "b30" && imageExport && <ImageExportDialog
         file={imageExport.file}
         label={imageExport.label}
         missingCovers={imageExport.missingCovers}
         onClose={closeImageExport}
       />}
 
-      <dialog ref={editDialogRef} className="modal score-edit-dialog" aria-labelledby="score-edit-title" onCancel={() => setEditing(null)}>
-        {editing && <form onSubmit={async (event) => {
+      <dialog ref={scoreEntryDialogRef} className="modal score-entry-dialog" aria-labelledby="score-entry-title" onCancel={() => setScoreEntry(null)}>
+        {scoreEntry && <form onSubmit={async (event) => {
           event.preventDefault();
           if (workspace.busy) return;
           try {
-            const result = await workspace.action({ type: "manual", key: editing.key, score: editing.score });
-            setEditing(null);
-            setNotice({ kind: "success", text: result.notice ?? "分数已更新，来源标记为神秘游客" });
+            const result = await workspace.action({ type: "manual", key: chartKey(scoreEntry.chart), score: scoreEntry.score });
+            setScoreEntry(null);
+            setNotice({ kind: "success", text: result.notice ?? "分数已录入，来源标记为神秘游客" });
           } catch (error) {
-            setEditError(error instanceof Error ? error.message : "修改失败");
+            setScoreEntryError(error instanceof Error ? error.message : "录入失败");
           }
         }}>
-          <h2 id="score-edit-title">{editing.isNew ? "录入分数" : "修改分数"}</h2>
-          <p>{editing.title} · {editing.difficulty}</p>
+          <h2 id="score-entry-title">录入分数</h2>
+          <p>{scoreEntry.chart.title} · {scoreEntry.chart.difficulty}</p>
           <label className="field-group">
             <span>分数</span>
-            <input autoFocus inputMode="numeric" value={editing.score}
-              aria-invalid={Boolean(editError)} aria-describedby="score-edit-note"
-              onChange={(event) => { setEditing({ ...editing, score: event.target.value }); setEditError(null); }} />
+            <input autoFocus inputMode="numeric" value={scoreEntry.score}
+              aria-invalid={Boolean(scoreEntryError)} aria-describedby={scoreEntryError ? "score-entry-error" : undefined}
+              onChange={(event) => { setScoreEntry({ ...scoreEntry, score: event.target.value }); setScoreEntryError(null); }} />
           </label>
-          <p id="score-edit-note">保存会覆盖当前分数（包括降低分数），自动重算 Rating，来源显示为“神秘游客”。</p>
-          {editError && <p className="score-edit-error" role="alert">{editError}</p>}
+          {scoreEntryError && <p id="score-entry-error" role="alert">{scoreEntryError}</p>}
           <div className="modal-actions">
-            <button type="button" onClick={() => setEditing(null)}>取消</button>
-            <button type="submit" className="confirm" disabled={workspace.busy}>保存修改</button>
+            <button type="button" onClick={() => setScoreEntry(null)}>取消</button>
+            <button type="submit" className="confirm" disabled={workspace.busy}>保存分数</button>
           </div>
         </form>}
       </dialog>
-
-      {helpOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setHelpOpen(false)}>
-          <div
-            className="modal source-help-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="source-help-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <div className="source-help-heading">
-              <div>
-                <span className="modal-kicker">IMPORT GUIDE</span>
-                <h2 id="source-help-title">{SOURCE_HELP.title}</h2>
-              </div>
-              <button type="button" aria-label="关闭帮助" onClick={() => setHelpOpen(false)}>关闭</button>
-            </div>
-            <p className="source-help-intro">{SOURCE_HELP.subtitle}</p>
-            <ol className="source-help-steps">
-              {SOURCE_HELP.steps.map((step) => <li key={step}>{step}</li>)}
-            </ol>
-            <dl className="source-help-details">
-              <div>
-                <dt>支持格式</dt>
-                <dd>{SOURCE_HELP.format}</dd>
-              </div>
-              <div className="caution">
-                <dt>安全提示</dt>
-                <dd>{SOURCE_HELP.caution}</dd>
-              </div>
-            </dl>
-            <div className="source-help-actions">
-              <a
-                href={SOURCE_HELP.documentationUrl}
-                target="_blank"
-                rel="noreferrer"
-              >{SOURCE_HELP.documentationLabel}</a>
-              <button type="button" onClick={() => setHelpOpen(false)}>我知道了</button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </div></CoverRevisionContext.Provider>
   );

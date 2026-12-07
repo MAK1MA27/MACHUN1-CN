@@ -24,7 +24,7 @@ import { getAvailableChartConstants, getAvailableChartLevels, getRecordsFilterOp
 import { formatScore, scoreGrade } from "../core/rating";
 import type { CatalogChart, Difficulty, SingleRating } from "../types";
 import { ImageExportDialog } from "./ImageExportDialog";
-import { CollapsibleSection } from "./CollapsibleSection";
+import { WorkspaceSection } from "./WorkspaceSection";
 import { CoverRevisionContext } from "./coverRevision";
 import "./ConstantTableSection.css";
 
@@ -73,9 +73,10 @@ export function ConstantTableCard({ entry, showScores, onOpenSong }: {
   </li>;
 }
 
-export function ConstantTableSection({ scores, onOpenSong }: {
+export function ConstantTableSection({ scores, onOpenSong, active = true }: {
   scores: Record<string, SingleRating>;
   onOpenSong: (chart: CatalogChart) => void;
+  active?: boolean;
 }) {
   const [filters, setFilters] = useState<ConstantTableFilters>(() => copyFilters(DEFAULT_CONSTANT_TABLE_FILTERS));
   const [generatedFilters, setGeneratedFilters] = useState<ConstantTableFilters>(() => copyFilters(DEFAULT_CONSTANT_TABLE_FILTERS));
@@ -171,7 +172,7 @@ export function ConstantTableSection({ scores, onOpenSong }: {
     }
   }
 
-  return <><CollapsibleSection id="constant-table-title" index="05" title="定数表" className="constant-table-section">
+  return <><WorkspaceSection id="constant-table-title" title="定数表" className="constant-table-section">
     <div className="constant-table-filters" aria-label="定数表筛选">
       <label><span>难度</span><select aria-label="定数表难度" value={filters.difficulty} disabled={exporting}
         onChange={event => changeFilter("difficulty", event.target.value as Difficulty | "")}>
@@ -209,7 +210,7 @@ export function ConstantTableSection({ scores, onOpenSong }: {
         </ol> : <p className="constant-table-empty">此定数下没有符合筛选条件的谱面。</p>}
       </div>)}
     </div>
-  </CollapsibleSection>
-    {imageExport && <ImageExportDialog file={imageExport.file} label="定数表" missingCovers={imageExport.missingCovers} previewAlt={imageExport.previewAlt} onClose={closeImageExport} />}
+  </WorkspaceSection>
+    {active && imageExport && <ImageExportDialog file={imageExport.file} label="定数表" missingCovers={imageExport.missingCovers} previewAlt={imageExport.previewAlt} onClose={closeImageExport} />}
   </>;
 }

@@ -150,14 +150,14 @@ export function createIosApiFetch(call: typeof callIos = callIos): typeof fetch 
     Object.assign(connection, { status: 'syncing', error: null, lastAttemptAt: new Date().toISOString() });
     await write('source', connection);
     // An empty transport token makes the native request read the existing Keychain item.
-    const payload = await lxns.fetchScores('', connection.identity);
-    const { state, report } = importSourcePayload(payload, SYNC_SOURCE, EMPTY_STATE, catalogByKey);
+    const { identity, scores } = await lxns.fetchScores('', connection.identity);
+    const { state, report } = importSourcePayload(scores, SYNC_SOURCE, EMPTY_STATE, catalogByKey);
     if (report.parsedScores > 0 && report.invalidEntries === report.parsedScores) {
       throw new SyncError('INVALID_RESPONSE', '来源返回的成绩字段无法识别，本次未更新成绩。');
     }
     const result: SyncResult = { source: SYNC_SOURCE, records: Object.values(state.scores), report, connection };
     const workspace = await changeWorkspace(state => mergeSyncResult(state, result));
-    Object.assign(connection, { status: 'ready', lastSuccessAt: new Date().toISOString() });
+    Object.assign(connection, { status: 'ready', identity, lastSuccessAt: new Date().toISOString() });
     // Score commit stays authoritative if writing sync history fails and the operation is retried.
     await write('source', connection).catch(() => undefined);
     return { ...result, workspace, report: workspace.report ?? report };

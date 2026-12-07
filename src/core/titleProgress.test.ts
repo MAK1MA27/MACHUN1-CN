@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogChart, SingleRating } from "../types";
 import { chartKey } from "./b30";
-import { buildTitleProgress, groupTitleChartsByConstant } from "./titleProgress";
+import { buildTitleProgress, groupTitleChartsByLevel } from "./titleProgress";
 
 function chart(id: string, difficulty: CatalogChart["difficulty"], version = "X-VERSE"): CatalogChart {
   return {
@@ -61,20 +61,25 @@ describe("title progress", () => {
     expect(buildTitleProgress(charts, all, "AIR", "SPIRIT")).toEqual({ groups: [], earned: false });
   });
 
-  it("groups the selected difficulty by descending constant and retains charts with unknown constants", () => {
+  it("groups the selected difficulty by displayed level and sorts each group by descending constant", () => {
     const charts = [
-      { ...chart("90010", "MAS"), constant: 13.5 },
-      { ...chart("90004", "MAS"), constant: 15 },
-      { ...chart("90002", "MAS"), constant: 13.5 },
-      { ...chart("90005", "MAS"), constant: null },
-      { ...chart("90010", "EXP"), constant: 14 },
+      { ...chart("90010", "MAS"), level: "15", constant: 15 },
+      { ...chart("90004", "MAS"), level: "15+", constant: 15.6 },
+      { ...chart("90002", "MAS"), level: "15", constant: 15 },
+      { ...chart("90005", "MAS"), level: "15", constant: null },
+      { ...chart("90003", "MAS"), level: "15", constant: 15.4 },
+      { ...chart("90006", "MAS"), level: undefined, constant: 14.7 },
+      { ...chart("90007", "MAS"), level: "9+", constant: 9.5 },
+      { ...chart("90008", "MAS"), level: undefined, constant: null },
+      { ...chart("90009", "EXP"), level: "14", constant: 14 },
     ];
     const scores = scoreMap(record(charts[2], 975_000));
     const group = buildTitleProgress(charts, scores, "X-VERSE", "SPIRIT").groups[0];
-    expect(groupTitleChartsByConstant(group.entries).map(({ constant, entries }) => [
-      constant, entries.map(entry => entry.chart.id), entries.filter(entry => entry.achieved).length,
+    expect(groupTitleChartsByLevel(group.entries).map(({ level, entries }) => [
+      level, entries.map(entry => entry.chart.id), entries.filter(entry => entry.achieved).length,
     ])).toEqual([
-      ["15.0", ["90004"], 0], ["13.5", ["90002", "90010"], 1], [null, ["90005"], 0],
+      ["15+", ["90004"], 0], ["15", ["90003", "90002", "90010", "90005"], 1],
+      ["14+", ["90006"], 0], ["9+", ["90007"], 0], [null, ["90008"], 0],
     ]);
   });
 });

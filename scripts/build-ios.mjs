@@ -54,7 +54,7 @@ try {
       run('ditto', [app, join(payload, `${product}.app`)]);
       const unsigned = join(output, `${product}-unsigned.ipa`);
       const archive = join(staging, `${product}.ipa`);
-      run('ditto', ['-c', '-k', '--keepParent', payload, archive]);
+      run('ditto', ['-c', '-k', '--norsrc', '--keepParent', payload, archive]);
       cpSync(archive, unsigned);
       console.log(`已生成未签名 IPA ${unsigned}`);
     }

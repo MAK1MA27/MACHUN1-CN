@@ -41,11 +41,12 @@ export class LxnsProvider {
     return { id: String(data.friend_code), label: name.slice(0, 120) };
   }
 
-  async fetchScores(token: string, identity: SourceIdentity): Promise<unknown> {
-    requireIdentity(await this.identify(token), identity);
+  async fetchScores(token: string, boundIdentity: SourceIdentity) {
+    const identity = await this.identify(token);
+    requireIdentity(identity, boundIdentity);
     const data = await this.request(token, "/scores");
     if (!Array.isArray(data)) throw new SyncError("INVALID_RESPONSE", "落雪成绩列表格式发生变化。");
-    return data.map((entry: unknown) => {
+    const scores = data.map((entry: unknown) => {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new SyncError("INVALID_RESPONSE", "落雪成绩列表包含无效记录。");
       const record = entry as Record<string, unknown>;
       if (!(typeof record.id === "number" && Number.isSafeInteger(record.id) && record.id >= 0
@@ -60,5 +61,6 @@ export class LxnsProvider {
         ...readScoreAchievements(record, record.score),
       };
     });
+    return { identity, scores };
   }
 }

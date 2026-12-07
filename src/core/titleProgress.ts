@@ -2,6 +2,7 @@ import type { CatalogChart, SingleRating } from "../types";
 import { chartKey } from "./b30";
 import { getChartReleaseDate } from "./chartReleaseDates";
 import { S_SCORE_MINIMUM, SSS_SCORE_MINIMUM } from "./rating";
+import { getChartLevel } from "./recordsView";
 
 export const TITLE_PLATES = ["SPIRIT", "TRIBUTE", "LEGEND"] as const;
 export type TitlePlate = (typeof TITLE_PLATES)[number];
@@ -49,19 +50,20 @@ export function buildTitleProgress(
   };
 }
 
-export function groupTitleChartsByConstant(entries: readonly TitleChartProgress[]) {
+export function groupTitleChartsByLevel(entries: readonly TitleChartProgress[]) {
   const groups = new Map<string | null, TitleChartProgress[]>();
   for (const entry of entries) {
-    const constant = entry.chart.constant?.toFixed(1) ?? null;
-    const group = groups.get(constant);
+    const level = getChartLevel(entry.chart);
+    const group = groups.get(level);
     if (group) group.push(entry);
-    else groups.set(constant, [entry]);
+    else groups.set(level, [entry]);
   }
 
-  return Array.from(groups, ([constant, charts]) => ({
-    constant,
+  return Array.from(groups, ([level, charts]) => ({
+    level,
     entries: charts.sort((left, right) =>
-      (getChartReleaseDate(left.chart) ?? "9999-12-31").localeCompare(getChartReleaseDate(right.chart) ?? "9999-12-31")
+      (right.chart.constant ?? 0) - (left.chart.constant ?? 0)
+      || (getChartReleaseDate(left.chart) ?? "9999-12-31").localeCompare(getChartReleaseDate(right.chart) ?? "9999-12-31")
       || left.chart.id.localeCompare(right.chart.id, "en", { numeric: true })),
-  })).sort((left, right) => Number(right.constant ?? 0) - Number(left.constant ?? 0));
+  })).sort((left, right) => (right.level ?? "").localeCompare(left.level ?? "", "en", { numeric: true }));
 }

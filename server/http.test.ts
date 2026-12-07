@@ -80,9 +80,18 @@ describe("local HTTP boundary", () => {
       method: "POST", headers: writeHeaders, body: JSON.stringify({ type: "manual", key, score: "1005000" }),
     });
     expect(stored.status).toBe(200);
-    expect(JSON.parse((await send("/api/workspace")).text)).toMatchObject({
+    const workspace = JSON.parse((await send("/api/workspace")).text);
+    expect(workspace).toMatchObject({
       revision: 1, state: { scores: { [key]: { score: 1005000 } } },
     });
+    for (const action of [{ type: "manual", key, score: "1006000" }, { type: "delete", key }]) {
+      const rejected = await send("/api/workspace/actions", {
+        method: "POST", headers: writeHeaders, body: JSON.stringify(action),
+      });
+      expect(rejected.status).toBe(400);
+      expect(JSON.parse(rejected.text).code).toBe("INVALID_REQUEST");
+    }
+    expect(JSON.parse((await send("/api/workspace")).text)).toEqual(workspace);
     expect((await send("/api/auth/session")).status).toBe(404);
     expect((await send("/api/auth/login", { method: "POST", headers: writeHeaders, body: "{}" })).status).toBe(404);
   });
