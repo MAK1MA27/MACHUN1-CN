@@ -1,7 +1,7 @@
 {
   "name": "machun1",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently --kill-others --names api,web \"tsx watch server/index.ts --dev\" \"vite\"",

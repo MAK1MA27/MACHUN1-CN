@@ -17,28 +17,32 @@ pnpm start
 
 ## 绑定与导入
 
-展开「成绩来源」，填写落雪的中二节奏个人 API Token，绑定后点击「同步成绩」。也可在同一位置直接导入落雪成绩 CSV 或个人成绩 JSON，单个文件最大 10 MB。
+打开右上角的「设置」，在「成绩来源」填写落雪的中二节奏个人 API Token，绑定后点击「同步成绩」。也可在同一位置导入落雪成绩 CSV 或个人成绩 JSON，单个文件最大 10 MB。
 
 同步与导入支持 BAS、ADV、EXP、MAS、ULT，保留来源提供的 CLEAR、FC、AJ、AJC 等标记。[使用指南](docs/usage.md#sync) · [落雪个人 API](https://maimai.lxns.net/docs/api/chunithm#个人-api)
 
 ## 浏览与导出
 
+桌面通过顶部导航切换板块，手机点击右下角的「导航」展开选项。
+
 - **BEST 30** 展示最佳 30 条成绩，空位按零计入平均值。B30、AJ B30、候选 20 和 B50 均统计定数 13.0 及以上的 EXP、MAS、ULT。
 - **全部成绩** 支持按曲名、别名或 ID 搜索。点击曲名可查看各难度的定数、上线日期和成绩，也可编辑个人别名。
 - **定数表** 可查看指定定数或当前等级下的全部定数，支持封面和成绩模式。点击曲绘可打开歌曲详情。
-- **称号** 按歌曲初出版本查看 SPIRIT、TRIBUTE、LEGEND 的各难度进度，达成目标的曲绘显示绿色覆盖。[称号规则](docs/usage.md#titles)
+- **称号** 按歌曲初出版本查看 SPIRIT、TRIBUTE、LEGEND 的各难度进度。曲绘按等级分组，组内按定数降序，达成目标后显示绿色覆盖。[称号规则](docs/usage.md#titles)
 
-可导出 B30、AJ B30、B30 + 候选 20、B50 和定数表图片。B50 将国服当前版本曲目和旧曲分区统计。B30 与候选成绩也可导出 JSON。[Rating 与导出规则](docs/usage.md#records)
+可导出 B30、AJ B30、B30 + 候选 20、B50 和定数表图片。B30 和 B50 系列图片使用已绑定的落雪昵称。B50 将国服当前版本曲目和旧曲分区统计。[Rating 与导出规则](docs/usage.md#records)
 
 ## 本地数据
 
 SQLite 数据库位于 `.machun.local/`。已有数据库会在启动时自动升级，国服曲库收录的历史成绩会按国服定数重新计算 Rating。未收录谱面的旧成绩仍留在原数据库。
 
-点击「本地数据」中的「下载封面」，可将落雪曲绘缓存到 `cover-cache/`。再次点击可补下载缺失项。使用本地备份可迁移工作台成绩和个人别名。[封面说明](docs/usage.md#cover-cache) · [本机配置与恢复](docs/local.md)
+在「设置」的「本地数据」中点击「下载封面」，可将落雪曲绘缓存到 `cover-cache/`。再次点击可补下载缺失项。[封面说明](docs/usage.md#cover-cache) · [本机配置与恢复](docs/local.md)
 
 ## iPhone 应用
 
-iOS 17 起可使用独立的 iPhone 工作台。页面沿用移动网页版，成绩和封面保存在应用沙箱内，落雪 Token 存在 Keychain。可用完整备份 JSON 在桌面版与 iPhone 之间迁移成绩和个人别名。[IPA 构建与签名](docs/local.md#ios-build)
+iPhone 版支持 iOS 17 及以上。页面沿用移动网页版，成绩和封面保存在应用沙箱内，落雪 Token 存在 Keychain。
+
+GitHub Release 提供未签名 IPA。下载后需要自行签名，再安装到设备。[下载 v1.1.0 IPA](https://github.com/MAK1MA27/MACHUN1-CN/releases/download/v1.1.0/MACHUN1-CN-unsigned.ipa) · [发布记录](https://github.com/MAK1MA27/MACHUN1-CN/releases) · [IPA 构建与签名](docs/local.md#ios-build)
 
 ## 开发
 
