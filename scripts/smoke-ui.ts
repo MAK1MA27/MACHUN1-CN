@@ -117,6 +117,44 @@ async function openWorkspaceNavigation(page: Page) {
   return navigation;
 }
 
+async function verifyNavigationGrid(navigation: Locator, columns: 2 | 4, width: number) {
+  const buttons = await navigation.getByRole('button').evaluateAll(items => items.map(item => {
+    const { left, top } = item.getBoundingClientRect();
+    return { left: Math.round(left), top: Math.round(top) };
+  }));
+  const rowTops = [...new Set(buttons.map(button => button.top))];
+  assert.deepEqual(
+    rowTops.map(top => buttons.filter(button => button.top === top).length),
+    Array(Object.keys(panelNames).length / columns).fill(columns),
+    `navigation rows at ${width}px`,
+  );
+  assert.equal(new Set(buttons.map(button => button.left)).size, columns, `navigation columns at ${width}px`);
+  assert(await navigation.evaluate(element => element.scrollWidth <= element.clientWidth), `navigation overflows at ${width}px`);
+}
+
+async function verifyDesktopHeaderLayout(page: Page) {
+  const viewport = page.viewportSize();
+  assert(viewport);
+  const header = page.locator('header.site-header');
+  const navigation = header.getByRole('navigation', { name: '工作台导航', exact: true });
+  const settings = header.getByRole('button', { name: '设置', exact: true });
+  try {
+    for (const [width, columns] of [[1440, 4], [859, 4], [700, 2]] as const) {
+      await page.setViewportSize({ ...viewport, width });
+      await verifyNavigationGrid(navigation, columns, width);
+      const navBox = await navigation.boundingBox();
+      const settingsBox = await settings.boundingBox();
+      assert(navBox && settingsBox);
+      assert(settingsBox.x >= navBox.x + navBox.width, `settings are to the right of navigation at ${width}px`);
+      const settingsCenter = settingsBox.y + settingsBox.height / 2;
+      assert(settingsCenter >= navBox.y && settingsCenter <= navBox.y + navBox.height, `settings align with navigation at ${width}px`);
+      assert(await header.evaluate(element => element.scrollWidth <= element.clientWidth), `header overflows at ${width}px`);
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function selectWorkspacePanel(page: Page, panel: WorkspacePanel) {
   const navigation = await openWorkspaceNavigation(page);
   const mobileToggle = page.getByRole('button', { name: '导航', exact: true });
@@ -184,6 +222,8 @@ async function openWorkspace(page: Page, origin: string) {
   assert(current && current !== 'false');
   if (isMobile) {
     assert.equal(await mobileToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await mobileToggle.evaluate(button => getComputedStyle(button.parentElement!).position), 'fixed');
+    await verifyNavigationGrid(nav, 2, page.viewportSize()!.width);
     await page.keyboard.press('Escape');
     await nav.waitFor({ state: 'hidden' });
     assert.equal(await mobileToggle.getAttribute('aria-expanded'), 'false');
@@ -569,6 +609,7 @@ try {
   await desktop.addInitScript(({ storageKey, snapshot }) => localStorage.setItem(storageKey, JSON.stringify(snapshot)), { storageKey: STORAGE_KEY, snapshot: legacy });
   const page = await desktop.newPage();
   const { unexpected } = await openWorkspace(page, running.origin);
+  await verifyDesktopHeaderLayout(page);
   const migrated = await workspace(page);
   assert(migrated.legacyMigrated);
   assert.deepEqual(migrated.state.nicknameOverrides, legacy.nicknameOverrides);
@@ -657,6 +698,7 @@ try {
   await verifyTitleProgress(phone);
   assert.deepEqual((await workspace(phone)).state.nicknameOverrides, legacy.nicknameOverrides);
   assert.deepEqual(mobile.unexpected, []);
+  console.log('PASS: desktop header keeps navigation and settings aligned, with four columns when space permits and a two-by-two grid when narrow; mobile navigation stays fixed with a two-by-two grid');
   console.log('PASS: desktop and floating mobile navigation switch one panel at a time, preserve filters and generated results, and keep downloads and syncing in Settings');
   console.log('PASS: desktop and mobile, legacy migration, score entry, BAS file import and filters, and persistence after SQLite restart');
   console.log('PASS: cover download is the only local data action; B30 exports only PNG, using the bound LXNS nickname or the unbound fallback');

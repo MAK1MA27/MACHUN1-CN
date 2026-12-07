@@ -4,6 +4,18 @@ MACHUN1-CN 是中二节奏国服落雪成绩工作台，支持本机网页与 iP
 
 内置曲库来自 **2026-12-06** 获取的《中二节奏 2027》落雪国服快照，包含 **1,414 首曲目、5,738 张常规谱面**。BAS、ADV、EXP、MAS 各 1,414 张，ULT 82 张，所有收录谱面均有定数。[曲库快照与来源](src/data/catalog-sources.json)
 
+## 界面预览
+
+### 网页 · BEST 30
+
+![网页端的页眉导航、设置入口与 BEST 30 Rating 分析](docs/previews/redesign-desktop.png)
+
+### 手机 · 称号
+
+<img src="docs/previews/redesign-mobile.png" width="390" alt="手机端的版本称号进度、达成曲绘和悬浮导航">
+
+截图使用演示成绩。
+
 ## 快速开始
 
 使用 **Node.js 24.x** 和 **pnpm 10.15.0**。在项目根目录安装并启动工作台。
@@ -23,7 +35,7 @@ pnpm start
 
 ## 浏览与导出
 
-桌面通过顶部导航切换板块，手机点击右下角的「导航」展开选项。
+网页通过页眉切换板块并打开右侧的「设置」。导航空间充足时横排四项，较窄时变成两行两列。手机点击右下角的「导航」展开选项。
 
 - **BEST 30** 展示最佳 30 条成绩，空位按零计入平均值。B30、AJ B30、候选 20 和 B50 均统计定数 13.0 及以上的 EXP、MAS、ULT。
 - **全部成绩** 支持按曲名、别名或 ID 搜索。点击曲名可查看各难度的定数、上线日期和成绩，也可编辑个人别名。
@@ -42,7 +54,7 @@ SQLite 数据库位于 `.machun.local/`。已有数据库会在启动时自动�
 
 iPhone 版支持 iOS 17 及以上。页面沿用移动网页版，成绩和封面保存在应用沙箱内，落雪 Token 存在 Keychain。
 
-GitHub Release 提供未签名 IPA。下载后需要自行签名，再安装到设备。[下载 v1.1.0 IPA](https://github.com/MAK1MA27/MACHUN1-CN/releases/download/v1.1.0/MACHUN1-CN-unsigned.ipa) · [发布记录](https://github.com/MAK1MA27/MACHUN1-CN/releases) · [IPA 构建与签名](docs/local.md#ios-build)
+GitHub Release 提供未签名 IPA。下载后需要自行签名，再安装到设备。[下载最新版 IPA](https://github.com/MAK1MA27/MACHUN1-CN/releases/latest/download/MACHUN1-CN-unsigned.ipa) · [发布记录](https://github.com/MAK1MA27/MACHUN1-CN/releases) · [IPA 构建与签名](docs/local.md#ios-build)
 
 ## 开发
 
