@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalog } from "./catalog";
-import { EMPTY_STATE, correctScore } from "./storage";
+import { EMPTY_STATE, enterManualScore } from "./storage";
 import { importSourcePayload } from "./sources";
 import type { ExternalScoreSource } from "./sources";
 import { catalogByKey } from "./catalog";
@@ -46,13 +46,11 @@ describe("sync response merge", () => {
     expect(current).toEqual(before);
   });
 
-  it("does not lower a later manual edit or another source's score when a response arrives", () => {
-    const key = `${chart.id}:${chart.difficulty}`;
-    const initial = mergeSyncResult(EMPTY_STATE, lowerChartResult("munet", [chart], 1_009_000)).state;
+  it("does not lower a later manual entry or another source's score when a response arrives", () => {
     const pendingResult = lowerChartResult("lxns", [chart], 1_000_000);
-    const edited = correctScore(initial, key, "1005000");
-    const laterSynced = mergeSyncResult(edited, lowerChartResult("rin", [chart], 1_007_500)).state;
-    for (const latest of [edited, laterSynced]) {
+    const entered = enterManualScore(EMPTY_STATE, chart, "1005000");
+    const laterSynced = mergeSyncResult(entered, lowerChartResult("rin", [chart], 1_007_500)).state;
+    for (const latest of [entered, laterSynced]) {
       const kept = mergeSyncResult(latest, pendingResult);
       expect(kept.state).toEqual(latest);
       expect(kept.report).toMatchObject({ updatedScores: 0, skippedScores: 1 });
@@ -72,7 +70,7 @@ describe("sync response merge", () => {
     expect(empty.state).toEqual(initial);
   });
 
-  it.each(["munet", "rin", "otogame", "lxns"] as const)("merges real 13.0 and 13.9 %s charts while preserving edits and aliases at response time", (source) => {
+  it.each(["munet", "rin", "otogame", "lxns"] as const)("merges real 13.0 and 13.9 %s charts while preserving best scores and aliases at response time", (source) => {
     const lowerCharts = [13.0, 13.9].map((constant) => {
       const lowerChart = catalog.find((candidate) => candidate.constant === constant);
       expect(lowerChart, `catalog contains a ${constant.toFixed(1)} chart`).toBeDefined();
@@ -84,40 +82,39 @@ describe("sync response merge", () => {
     const previousChart = catalog.find((candidate) => candidate.constant !== null && candidate.constant >= 14)!;
     const previousKey = `${previousChart.id}:${previousChart.difficulty}`;
     const unrelated = mergeSyncResult(EMPTY_STATE, lowerChartResult("rin", [previousChart], 1_007_500)).state;
-    const initial = mergeSyncResult(unrelated, incoming).state;
+    const initial = mergeSyncResult(unrelated, lowerChartResult(source, lowerCharts.slice(1), 1_005_000)).state;
     initial.nicknameOverrides[lowerCharts[0].id] = ["扩展曲库别名"];
-    const raised = correctScore(initial, key, "1009000");
-    const before = structuredClone(raised);
-    const kept = mergeSyncResult(raised, incoming);
-    expect(kept.state).toEqual(raised);
+    const higherManual = enterManualScore(initial, lowerCharts[0], "1009000");
+    const before = structuredClone(higherManual);
+    const kept = mergeSyncResult(higherManual, incoming);
+    expect(kept.state).toEqual(higherManual);
     expect(kept.state.scores[key]).toMatchObject({ constant: 13.0, score: 1_009_000, source: "manual" });
     expect(kept.report).toMatchObject({ importedScores: 0, updatedScores: 0, skippedScores: 2 });
-    const lowered = correctScore(raised, key, "990000");
-    const updated = mergeSyncResult(lowered, incoming);
+    const lowerManual = enterManualScore(initial, lowerCharts[0], "990000");
+    const updated = mergeSyncResult(lowerManual, incoming);
     expect(updated.state.scores[key]).toMatchObject({ constant: 13.0, score: 1_005_000, source });
     expect(updated.report.updatedScores).toBe(1);
     expect(updated.state.nicknameOverrides).toEqual(before.nicknameOverrides);
     expect(updated.state.scores[previousKey]).toEqual(unrelated.scores[previousKey]);
-    expect(raised).toEqual(before);
+    expect(higherManual).toEqual(before);
   });
 
-  it("preserves edits made while a request was pending, but replaces a manual lower score", () => {
+  it("preserves higher manual scores but replaces lower ones", () => {
     const key = `${chart.id}:${chart.difficulty}`;
-    const initial = mergeSyncResult(EMPTY_STATE, result(1_000_000)).state;
-    const raised = correctScore(initial, key, "1009000");
-    const kept = mergeSyncResult(raised, result(1_005_000));
+    const higherManual = enterManualScore(EMPTY_STATE, chart, "1009000");
+    const kept = mergeSyncResult(higherManual, result(1_005_000));
     expect(kept.state.scores[key]).toMatchObject({ score: 1_009_000, source: "manual" });
     expect(kept.report.skippedScores).toBe(1);
-    const lowered = correctScore(raised, key, "990000");
-    const updated = mergeSyncResult(lowered, result(1_005_000));
+    const lowerManual = enterManualScore(EMPTY_STATE, chart, "990000");
+    const updated = mergeSyncResult(lowerManual, result(1_005_000));
     expect(updated.state.scores[key]).toMatchObject({ score: 1_005_000, source: "rin" });
     expect(updated.report.updatedScores).toBe(1);
-    expect(lowered.scores[key].score).toBe(990_000);
+    expect(lowerManual.scores[key].score).toBe(990_000);
   });
 
   it("keeps an equal-score source, aliases, and unrelated records", () => {
     const key = `${chart.id}:${chart.difficulty}`;
-    const state = correctScore(mergeSyncResult(EMPTY_STATE, result(1_005_000)).state, key, "1005000");
+    const state = enterManualScore(EMPTY_STATE, chart, "1005000");
     state.nicknameOverrides[chart.id] = ["我的别名"];
     const merged = mergeSyncResult(state, result(1_005_000));
     expect(merged.state).toEqual(state);

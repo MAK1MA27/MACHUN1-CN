@@ -22,7 +22,7 @@ function reply(data: unknown) {
 }
 
 describe("local LXNS manager", () => {
-  it("keeps the token local, syncs using it, and clears it on unbind", async () => {
+  it("keeps the token local, persists renamed player details on sync, and clears the binding on unbind", async () => {
     const { manager, store, fetcher } = setup();
     await manager.initialize();
     await expect(manager.sync()).rejects.toMatchObject({ code: "NOT_BOUND" });
@@ -33,18 +33,23 @@ describe("local LXNS manager", () => {
     expect(JSON.stringify(binding)).not.toContain("fake-token");
     expect((await store.load("lxns")).binding?.token).toBe("fake-token");
     const chart = catalog[0];
-    fetcher.mockResolvedValueOnce(reply(identity)).mockResolvedValueOnce(reply([{
+    fetcher.mockResolvedValueOnce(reply({ ...identity, name: "落雪新昵称" })).mockResolvedValueOnce(reply([{
       id: chart.id, level_index: DIFFICULTIES.indexOf(chart.difficulty), score: 1_000_000,
     }]));
     const result = await manager.sync();
     expect(result.records).toMatchObject([{ id: chart.id, difficulty: chart.difficulty, score: 1_000_000, source: "lxns" }]);
-    expect(result.connection).toMatchObject({ status: "ready", lastAttemptAt: expect.any(String), lastSuccessAt: expect.any(String) });
+    expect(result.connection).toMatchObject({ status: "ready", identity: { id: "1234", label: "落雪新昵称" },
+      lastAttemptAt: expect.any(String), lastSuccessAt: expect.any(String) });
     expect(fetcher.mock.calls[2]).toEqual([
       expect.stringMatching(/\/scores$/),
       expect.objectContaining({ headers: { Accept: "application/json", "X-User-Token": "fake-token" } }),
     ]);
     expect(JSON.stringify(result)).not.toContain("fake-token");
-    await expect(manager.unbind()).resolves.toMatchObject({ status: "unbound", bound: false, identity: null, lastSuccessAt: null });
+    await manager.close();
+    const restarted = new SourceManager({ store });
+    await restarted.initialize();
+    expect(restarted.connections()).toMatchObject([{ bound: true, identity: { id: "1234", label: "落雪新昵称" } }]);
+    await expect(restarted.unbind()).resolves.toMatchObject({ status: "unbound", bound: false, identity: null, lastSuccessAt: null });
     expect((await store.load("lxns")).binding).toBeNull();
   });
 
@@ -67,13 +72,15 @@ describe("local LXNS manager", () => {
   it("keeps the existing binding when the token cannot be replaced or used to sync", async () => {
     const { manager, store, fetcher } = setup();
     await manager.initialize();
-    fetcher.mockResolvedValueOnce(reply({ friend_code: 1234 }));
+    fetcher.mockResolvedValueOnce(reply({ friend_code: 1234, name: "原昵称" }));
     await manager.bind("original-token");
     fetcher.mockResolvedValueOnce(new Response(null, { status: 401 }));
     await expect(manager.bind("invalid-token")).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
     expect((await store.load("lxns")).binding?.token).toBe("original-token");
-    fetcher.mockResolvedValueOnce(reply({ friend_code: 5678 }));
+    fetcher.mockResolvedValueOnce(reply({ friend_code: 5678, name: "另一个账号" }));
     await expect(manager.sync()).rejects.toMatchObject({ code: "IDENTITY_CHANGED" });
-    expect(manager.connections()).toMatchObject([{ status: "auth_required", bound: true, lastSuccessAt: null }]);
+    expect(manager.connections()).toMatchObject([{ status: "auth_required", bound: true, lastSuccessAt: null,
+      identity: { id: "1234", label: "原昵称" } }]);
+    expect((await store.load("lxns")).binding?.identity).toEqual({ id: "1234", label: "原昵称" });
   });
 });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { catalog, catalogByKey } from "./catalog";
 import { chartKey } from "./b30";
-import { scoreGrade } from "./rating";
+import { calculateChartRating, scoreGrade } from "./rating";
 import { CLEAR_LABELS, mergeScoreAchievements, readScoreAchievements } from "./scoreAchievements";
 import { importSourcePayload } from "./sources";
-import { correctScore, EMPTY_STATE, parseLocalState, upsertHighScore } from "./storage";
+import { EMPTY_STATE, enterManualScore, parseLocalState, upsertHighScore } from "./storage";
 import { createB30Export, createB30CandidatesExport, createOtoB30Export } from "./b30Export";
 import { createFullBackup, importBackup } from "./backup";
 import { mergeSyncResult } from "./sync";
@@ -16,7 +16,7 @@ const level = DIFFICULTIES.indexOf(chart.difficulty);
 const key = chartKey(chart);
 const makeRecord = (score: number): SingleRating => ({
   id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant,
-  score, rating: 15, updatedAt: "2026-10-08T00:00:00.000Z", source: "rin",
+  score, rating: calculateChartRating(score, chart.constant), updatedAt: "2026-10-08T00:00:00.000Z", source: "rin",
 });
 
 describe("score achievements", () => {
@@ -83,7 +83,7 @@ describe("score achievements", () => {
       .toMatchObject({ source, score: 1_007_000, clear: "absolute" });
   });
 
-  it("merges equal and lower-score clear improvements, preserves manual edits and round-trips backups", () => {
+  it("merges equal and lower-score clear improvements and round-trips backups", () => {
     const state = structuredClone(EMPTY_STATE);
     upsertHighScore(state, { ...makeRecord(1_009_000), clear: "hard" });
     expect(upsertHighScore(state, { ...makeRecord(1_009_000), source: "lxns", clear: "absolute" })).toBe("updated");
@@ -92,12 +92,10 @@ describe("score achievements", () => {
     expect(upsertHighScore(state, { ...makeRecord(1_008_000), clear: "failed" })).toBe("rejected");
     expect(upsertHighScore(state, makeRecord(1_009_500))).toBe("updated");
     expect(state.scores[key]).toMatchObject({ score: 1_009_500, clear: "catastrophy" });
-    const edited = correctScore(state, key, "900000");
-    expect(edited.scores[key]).toMatchObject({ score: 900_000, source: "manual", clear: "catastrophy" });
-    expect(parseLocalState(JSON.stringify(edited))).toEqual(edited);
-    const backup = createFullBackup(edited, "test");
-    expect(importBackup(JSON.stringify(backup), EMPTY_STATE, catalogByKey, "replace").state).toEqual(edited);
-    const exported = createOtoB30Export([edited.scores[key]]);
+    expect(parseLocalState(JSON.stringify(state))).toEqual(state);
+    const backup = createFullBackup(state, "test");
+    expect(importBackup(JSON.stringify(backup), EMPTY_STATE, catalogByKey, "replace").state).toEqual(state);
+    const exported = createOtoB30Export([state.scores[key]]);
     expect(exported.data.base_rating_list[0]).toMatchObject({ clear: "catastrophy" });
     expect(importSourcePayload(exported, "otogame", EMPTY_STATE, catalogByKey).state.scores[key]).toMatchObject({ clear: "catastrophy" });
   });
@@ -132,7 +130,6 @@ describe("score achievements", () => {
     upsertHighScore(state, makeRecord(1_009_500));
     expect(state.scores[key]).toMatchObject({ score: 1_009_500, combo: "aj" });
     expect(parseLocalState(JSON.stringify(state))).toEqual(state);
-    expect(correctScore(state, key, "990000").scores[key]).toMatchObject({ score: 990_000, source: "manual", combo: "aj" });
   });
 
   it("preserves national-server guards and retains achievements when a higher score changes source", () => {
@@ -158,9 +155,9 @@ describe("score achievements", () => {
       .toMatchObject({ combo: "aj", fullChain: "gold" });
   });
 
-  it("merges a delayed sync into the latest edited state while retaining lamps", () => {
+  it("merges a delayed sync into the latest manual entry while retaining lamps", () => {
     const record = { ...makeRecord(1_009_000), combo: "aj" as const, clear: "absolute" as const };
-    const current = { ...structuredClone(EMPTY_STATE), scores: { [key]: { ...makeRecord(1_009_500), source: "manual" as const } } };
+    const current = enterManualScore(EMPTY_STATE, chart, "1009500");
     const result: SyncResult = {
       source: "rin", records: [record],
       report: { parsedScores: 1, importedScores: 1, updatedScores: 0, skippedScores: 0, unknownCharts: 0, invalidEntries: 0 },

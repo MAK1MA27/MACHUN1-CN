@@ -26,11 +26,6 @@ export function applyWorkspaceAction(state: LocalState, input: Record<string, un
       if (!chart) invalid('谱面不在当前曲库中。');
       return { state: enterManualScore(state, chart, input.score), notice: '分数已保存，来源标记为神秘游客。' };
     }
-    case 'delete': {
-      if (typeof input.key !== 'string') invalid();
-      delete state.scores[input.key];
-      return { state, notice: '成绩已删除。' };
-    }
     case 'clear': return { state: structuredClone(EMPTY_STATE), notice: '本地成绩和个人别名已清空。' };
     case 'export-nickname': {
       if (typeof input.nickname !== 'string') invalid('导出昵称格式无效。');

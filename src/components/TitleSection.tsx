@@ -6,11 +6,11 @@ import { coverImageUrl } from "../core/coverUrls";
 import { getRecordsFilterOptions } from "../core/recordsView";
 import { getOfficialTitlePreview } from "../core/titlePreviews";
 import {
-  buildTitleProgress, groupTitleChartsByConstant, TITLE_DIFFICULTIES, TITLE_PLATES, TITLE_REQUIREMENTS,
+  buildTitleProgress, groupTitleChartsByLevel, TITLE_DIFFICULTIES, TITLE_PLATES, TITLE_REQUIREMENTS,
   type TitleDifficulty, type TitlePlate,
 } from "../core/titleProgress";
 import type { CatalogChart, SingleRating } from "../types";
-import { CollapsibleSection } from "./CollapsibleSection";
+import { WorkspaceSection } from "./WorkspaceSection";
 import { CoverRevisionContext } from "./coverRevision";
 import "./ConstantTableSection.css";
 import "./TitleSection.css";
@@ -30,10 +30,10 @@ export function TitleSection({ scores, onOpenSong }: {
   const version = versions.includes(selectedVersion) ? selectedVersion : versions[0] ?? "";
   const { groups, earned } = useMemo(() => buildTitleProgress(catalog, scores, version, plate), [catalog, scores, version, plate]);
   const selectedGroup = groups.find(group => group.difficulty === difficulty);
-  const constantGroups = useMemo(() => selectedGroup ? groupTitleChartsByConstant(selectedGroup.entries) : [], [selectedGroup]);
+  const levelGroups = useMemo(() => selectedGroup ? groupTitleChartsByLevel(selectedGroup.entries) : [], [selectedGroup]);
   const preview = getOfficialTitlePreview(version, plate);
 
-  return <CollapsibleSection id="titles-title" index="06" title="称号" className="constant-table-section title-section">
+  return <WorkspaceSection id="titles-title" title="称号" className="constant-table-section title-section">
     <div className="constant-table-filters" aria-label="称号筛选">
       <label><span>难度</span><select aria-label="称号难度" value={difficulty}
         onChange={event => setDifficulty(event.target.value as TitleDifficulty)}>
@@ -61,9 +61,9 @@ export function TitleSection({ scores, onOpenSong }: {
       {selectedGroup ? <div data-difficulty={difficulty}>
         <div className="title-difficulty-progress"><strong>{difficulty} {difficultyLabels[difficulty]}</strong>
           <span title="已达成 / 谱面总数">{selectedGroup.achieved}/{selectedGroup.entries.length}</span></div>
-        {constantGroups.map(group => <div key={group.constant ?? "unknown"} className="constant-table-group" data-constant={group.constant ?? "unknown"}>
-          <h3><strong>{group.constant ?? "定数未知"}</strong><span>{group.entries.length} 张</span></h3>
-          <ol className="constant-table-grid" aria-label={`${difficulty} ${group.constant ?? "定数未知"} 称号谱面`}>
+        {levelGroups.map(group => <div key={group.level ?? "unknown"} className="constant-table-group" data-level={group.level ?? "unknown"}>
+          <h3><strong>{group.level ?? "等级未知"}</strong><span>{group.entries.length} 张</span></h3>
+          <ol className="constant-table-grid" aria-label={`${difficulty} ${group.level ?? "等级未知"} 称号谱面`}>
             {group.entries.map(({ chart, achieved }) => {
               const coverUrl = coverImageUrl(chart.coverUrl, coverRevision);
               const status = achieved ? "已达成" : "未达成";
@@ -81,5 +81,5 @@ export function TitleSection({ scores, onOpenSong }: {
         </div>)}
       </div> : <p className="constant-table-empty">当前筛选下没有谱面。</p>}
     </div>
-  </CollapsibleSection>;
+  </WorkspaceSection>;
 }

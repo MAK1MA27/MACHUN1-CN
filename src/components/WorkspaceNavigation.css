@@ -1,0 +1,108 @@
+.workspace-navigation {
+  width: min(1440px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+.workspace-navigation-panel {
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.workspace-navigation-panel ul {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-navigation button {
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  font-size: 0.86rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.workspace-navigation-panel button {
+  display: inline-flex;
+  min-width: 112px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.workspace-navigation-panel button:hover { background: var(--surface-2); }
+.workspace-navigation-panel button[aria-current="page"] {
+  border-color: rgba(79, 70, 229, 0.14);
+  background: var(--cyan-soft);
+  color: var(--cyan);
+}
+
+.workspace-navigation svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-navigation-toggle { display: none; }
+
+@media (max-width: 660px) {
+  .workspace-navigation {
+    position: fixed;
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 8px;
+    width: auto;
+    margin: 0;
+  }
+
+  .workspace-navigation-toggle {
+    display: inline-flex;
+    min-height: 48px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--cyan);
+    color: #fff;
+    box-shadow: var(--shadow-hover);
+  }
+
+  .workspace-navigation-toggle:hover { background: var(--cyan-hover); }
+
+  .workspace-navigation-panel {
+    display: none;
+    width: min(13rem, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    overflow: auto;
+    padding: 6px;
+    background: var(--surface-solid);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .workspace-navigation[data-expanded="true"] .workspace-navigation-panel { display: block; }
+  .workspace-navigation-panel ul { display: grid; }
+  .workspace-navigation-panel button {
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+  }
+}

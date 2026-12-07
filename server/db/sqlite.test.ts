@@ -125,9 +125,13 @@ describe('local SQLite workspace', () => {
       raw: `id,level_index,score,combo\n${basic.id},0,1005000,aj\n${advance.id},1,1002000,fc`,
     });
     expect(imported.report).toMatchObject({ importedScores: 2, invalidEntries: 0, unknownCharts: 0 });
-    const manual = await workspace.action({ type: 'manual', key: chartKey(basic), score: '1003000' });
-    expect(manual.state.scores[chartKey(basic)]).toMatchObject({
-      score: 1_003_000, combo: 'aj', constant: null, rating: null, source: 'manual',
+    await expect(workspace.action({ type: 'manual', key: basicKey, score: '1003000' })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST', message: '该谱面已有成绩',
+    });
+    const afterRejectedEntry = await workspace.get();
+    expect(afterRejectedEntry.revision).toBe(imported.revision);
+    expect(afterRejectedEntry.state.scores[basicKey]).toMatchObject({
+      score: 1_005_000, combo: 'aj', constant: null, rating: null, source: 'lxns',
     });
     const synced = await workspace.mergeSync({
       source: 'rin',
@@ -142,7 +146,7 @@ describe('local SQLite workspace', () => {
     expect(synced.state.scores[chartKey(basic)]).toMatchObject({ score: 1_007_500, combo: 'aj', rating: null, source: 'rin' });
     expect(synced.state.scores[chartKey(advance)]).toMatchObject({ score: 1_002_000, combo: 'fc', source: 'lxns' });
     const beforeRestart = await workspace.get();
-    expect(beforeRestart.revision).toBe(11);
+    expect(beforeRestart.revision).toBe(10);
     close();
 
     catalogByKey.set(basicKey, basic);
@@ -209,7 +213,7 @@ describe('local SQLite workspace', () => {
     legacy.scores[key].score = 1001000;
     const migrated = await workspace.migrate({ state: legacy });
     expect(migrated).toMatchObject({ revision: 2, legacyMigrated: true, state: { scores: { [key]: { score: 1005000 } } } });
-    await workspace.action({ type: 'delete', key });
+    await workspace.action({ type: 'clear' });
     const repeated = await workspace.migrate({ state: legacy });
     expect(repeated.revision).toBe(3);
     expect(repeated.state.scores).toEqual({});

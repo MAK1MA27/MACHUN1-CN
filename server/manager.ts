@@ -102,17 +102,16 @@ export class SourceManager {
     return this.operate(async () => {
       await this.options.store.save(SYNC_SOURCE, started);
       this.saved = started;
-      const payload = await this.lxns.fetchScores(binding.token, binding.identity);
-      const { state, report } = importSourcePayload(payload, SYNC_SOURCE, EMPTY_STATE, catalogByKey);
+      const { identity, scores } = await this.lxns.fetchScores(binding.token, binding.identity);
+      const { state, report } = importSourcePayload(scores, SYNC_SOURCE, EMPTY_STATE, catalogByKey);
       if (report.parsedScores > 0 && report.invalidEntries === report.parsedScores) {
         throw new SyncError("INVALID_RESPONSE", "来源返回的成绩字段无法识别，本次未更新成绩。");
       }
       const completedAt = new Date().toISOString();
-      const saved = { ...this.saved, lastSuccessAt: completedAt };
+      const saved = { ...this.saved, binding: { ...binding, identity }, lastSuccessAt: completedAt };
       await this.options.store.save(SYNC_SOURCE, saved);
       this.saved = saved;
-      this.connection.lastSuccessAt = completedAt;
-      this.connection.status = "ready";
+      Object.assign(this.connection, { identity, lastSuccessAt: completedAt, status: "ready" });
       return { source: SYNC_SOURCE, records: Object.values(state.scores), report, connection: structuredClone(this.connection) };
     });
   }

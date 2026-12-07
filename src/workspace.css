@@ -1,68 +1,8 @@
-/* Workspace B30 inline export settings & mobile polish */
+/* Workspace B30 export controls */
 .b30-section > .section-heading { align-items: flex-start; }
 .b30-section > .section-heading > div:first-child { min-height: 40px; align-items: center; white-space: nowrap; }
 .b30-heading-tools { flex: 1; min-width: 0; justify-content: flex-start; row-gap: 10px; }
 .b30-export-actions { gap: 8px; margin-inline-start: auto; }
-
-.b30-export-settings {
-  display: grid;
-  grid-template-columns: auto 130px auto;
-  align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.b30-export-settings label {
-  white-space: nowrap;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-.b30-export-settings input {
-  width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: var(--text);
-  background: #ffffff;
-  font-size: 0.8rem;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-.b30-export-settings input:focus {
-  outline: none;
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px var(--cyan-soft);
-}
-.b30-export-settings button {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid rgba(79, 70, 229, 0.24);
-  border-radius: 9px;
-  background: var(--cyan-soft);
-  color: var(--cyan);
-  font-size: 0.76rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.b30-export-settings button:hover:not(:disabled) {
-  border-color: var(--cyan);
-  background: var(--cyan);
-  color: #ffffff;
-}
-.b30-export-settings button:disabled { opacity: 0.45; cursor: default; }
-.b30-export-settings span {
-  grid-column: 1 / -1;
-  font-size: 0.74rem;
-  line-height: 1.5;
-  color: var(--danger);
-  font-weight: 600;
-}
-.b30-export-settings input[aria-invalid="true"] { border-color: var(--danger); }
 
 @media (max-width: 660px) {
   .b30-heading-tools { align-items: stretch; }
@@ -73,10 +13,7 @@
     width: 100%;
   }
   .b30-export-actions button { font-size: 0.75rem; line-height: 1.45; padding: 9px 8px; min-height: 44px; }
-  .b30-export-settings { width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
-  .b30-export-settings input, .b30-export-settings button { min-height: 44px; }
-  .b30-export-settings input { font-size: 16px; }
   .source-help-button { width: 40px; height: 40px; }
   .source-help-heading > button, .modal-actions button { min-height: 44px; }
-  .toast { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); right: 12px; max-width: calc(100vw - 24px); }
+  .toast { top: auto; bottom: calc(72px + env(safe-area-inset-bottom)); right: 12px; max-width: calc(100vw - 24px); }
 }

@@ -1,0 +1,33 @@
+.records-section.workspace-section,
+.constant-table-section.workspace-section {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(14px);
+}
+
+.workspace-section-heading {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  margin: 0;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text);
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.workspace-section-content {
+  min-width: 0;
+  padding: 22px;
+}
+
+@media (max-width: 660px) {
+  .workspace-section-heading { min-height: 56px; padding-inline: 16px; }
+  .workspace-section-content { padding: 16px; }
+}

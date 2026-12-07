@@ -10,6 +10,7 @@ function createTestPhone() {
   const requests: Record<string, unknown>[] = [];
   let keychainToken: string | null = null;
   let rejectWrite = false;
+  let playerName = '测试玩家';
   let getScores: () => Promise<unknown> = async () => [];
   const bridge = (async (operation, params = {}) => {
     switch (operation) {
@@ -26,7 +27,7 @@ function createTestPhone() {
         requests.push(params);
         const token = params.token ?? keychainToken;
         if (token !== 'working-token') return { status: 401, body: '' };
-        const data = params.scores ? await getScores() : { friend_code: 123, name: '测试玩家' };
+        const data = params.scores ? await getScores() : { friend_code: 123, name: playerName };
         return { status: 200, body: JSON.stringify({ success: true, data }) };
       }
       default: throw new Error('unexpected operation');
@@ -35,6 +36,7 @@ function createTestPhone() {
 
   return {
     bridge, stored, requests,
+    setPlayerName(name: string) { playerName = name; },
     setScores(loader: typeof getScores) { getScores = loader; },
     rejectWrites() { rejectWrite = true; },
   };
@@ -79,7 +81,8 @@ describe('iOS workspace', () => {
     const phone = createTestPhone();
     const local = createIosApiFetch(phone.bridge);
     const client = createSyncClient(local);
-    await expect(client.bind('working-token')).resolves.toMatchObject({ bound: true, identity: { id: '123' } });
+    await expect(client.bind('working-token')).resolves.toMatchObject({ bound: true, identity: { id: '123', label: '测试玩家' } });
+    phone.setPlayerName('落雪新昵称');
     let finishSync!: () => void;
     let startedSync!: () => void;
     const gate = new Promise<void>(resolve => { finishSync = resolve; });
@@ -94,14 +97,31 @@ describe('iOS workspace', () => {
     expect((await action(local, { type: 'manual', key: chartId, score: '1000000' })).ok).toBe(true);
     finishSync();
     const result = await syncing;
+    expect(result.connection.identity).toEqual({ id: '123', label: '落雪新昵称' });
     expect(result.workspace?.state.scores[chartId]).toMatchObject({ score: 1_000_000, combo: 'aj', source: 'manual' });
     expect(phone.requests).toEqual([
       { scores: false, token: 'working-token' }, { scores: false }, { scores: true },
     ]);
     expect(JSON.stringify([...phone.stored])).not.toContain('working-token');
     const reopened = createSyncClient(createIosApiFetch(phone.bridge));
-    await expect(reopened.list()).resolves.toMatchObject([{ status: 'ready', identity: { id: '123' } }]);
+    await expect(reopened.list()).resolves.toMatchObject([{ status: 'ready', identity: { id: '123', label: '落雪新昵称' } }]);
     await expect(reopened.unbind()).resolves.toMatchObject({ status: 'unbound' });
+  });
+
+  it('accepts a first manual entry and rejects concurrent overwrites and individual deletion', async () => {
+    const phone = createTestPhone();
+    const local = createIosApiFetch(phone.bridge);
+    const [entered, overwrite] = await Promise.all([
+      action(local, { type: 'manual', key: chartId, score: '1000000' }),
+      action(local, { type: 'manual', key: chartId, score: '1005000' }),
+    ]);
+    expect(entered.status).toBe(200);
+    expect(overwrite.status).toBe(400);
+    expect(await overwrite.json()).toMatchObject({ code: 'INVALID_REQUEST', error: '该谱面已有成绩' });
+    expect((await action(local, { type: 'delete', key: chartId })).status).toBe(400);
+    expect(await workspace(createIosApiFetch(phone.bridge))).toEqual({
+      state: (await entered.json()).state, revision: 1, legacyMigrated: false, exportNickname: '',
+    });
   });
 
   it('returns actionable errors and preserves the current scores if import or persistence fails', async () => {
