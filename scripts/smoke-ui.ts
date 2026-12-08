@@ -448,6 +448,7 @@ async function importNewSong(page: Page, settings: Locator) {
       data: newSong.scores.map((score, difficulty) => ({
         id: newSong.id, level_index: difficulty, score,
         ...(difficulty === 2 || difficulty === 4 ? { full_combo: 'alljustice' } : {}),
+        ...(difficulty === 1 ? { clear: 'catastrophy', full_chain: 'gold' } : {}),
       })),
     })) }),
   ]);
@@ -503,7 +504,62 @@ async function verifyNewSongDetails(page: Page) {
   assert.equal(await ult.locator('[data-label="定数"]').textContent(), newSong.ultConstant);
   await ult.getByRole('button', { name: `查看歌曲详情：${newSong.title}` }).click();
   const details = await verifyOpenSongDetails(page);
+  await verifySongDetailsCardLayout(page, details);
   await details.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
+}
+
+async function verifySongDetailsCardLayout(page: Page, details: Locator) {
+  assert.deepEqual(await details.locator('.song-details-adv .score-badge').allTextContents(),
+    ['S+', 'CATASTROPHY', '金 FCHAIN']);
+  const viewport = page.viewportSize();
+  assert(viewport);
+  const viewports = viewport.width < 600 ? [viewport, { width: 476, height: 736 }, { width: 320, height: 568 }] : [viewport];
+  try {
+    for (const size of viewports) {
+      if (size !== viewport) await page.setViewportSize(size);
+      await page.evaluate(async () => { await document.fonts.ready; });
+      const layout = await details.locator('.song-details-chart').evaluateAll(cards => cards.map(card => {
+        const bounds = card.getBoundingClientRect();
+        const summary = card.querySelector('.song-details-chart-summary')!.getBoundingClientRect();
+        const score = card.querySelector('.song-details-score')!.getBoundingClientRect();
+        const date = card.querySelector('.song-details-release-date')!.getBoundingClientRect();
+        const badges = Array.from(card.querySelectorAll('.score-badge'), badge => {
+          const box = badge.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(badge);
+          const text = range.getBoundingClientRect();
+          return { box, fits: date.right <= box.left + 1 && box.right <= bounds.right + 1
+            && text.left >= box.left - 1 && text.right <= box.right + 1 };
+        });
+        const firstBadge = badges[0].box;
+        return {
+          height: bounds.height,
+          fits: card.scrollWidth <= card.clientWidth + 1 && summary.right <= score.left + 1
+            && score.right <= bounds.right + 1 && badges.every(badge => badge.fits),
+          scoreAlignment: Math.abs(summary.top + summary.height / 2 - score.top - score.height / 2),
+          badgeAlignment: Math.abs(date.top + date.height / 2 - firstBadge.top - firstBadge.height / 2),
+          summaryOffset: summary.top - bounds.top,
+          dateOffset: date.top - bounds.top,
+          badgeWidths: badges.map(badge => badge.box.width),
+        };
+      }));
+      assert.equal(layout.length, DIFFICULTIES.length);
+      const [first] = layout;
+      const badgeWidths = layout.flatMap(card => card.badgeWidths);
+      assert(badgeWidths.every(width => Math.abs(width - badgeWidths[0]) < 1),
+        `song details badge widths differ at ${size.width}px`);
+      for (const card of layout) {
+        assert(card.fits, `song details contents overlap or overflow at ${size.width}px`);
+        assert(Math.abs(card.height - first.height) < 1
+          && Math.abs(card.summaryOffset - first.summaryOffset) < 1 && Math.abs(card.dateOffset - first.dateOffset) < 1,
+        `song details rows differ between cards at ${size.width}px`);
+        assert(card.scoreAlignment < 1 && card.badgeAlignment < 1,
+          `song details score or badge rows misalign at ${size.width}px`);
+      }
+    }
+  } finally {
+    if (viewports.length > 1) await page.setViewportSize(viewport);
+  }
 }
 
 async function verifyGroupedRecordsLevels(page: Page) {
@@ -806,6 +862,7 @@ try {
   console.log('PASS: desktop and mobile, legacy migration, score entry, BAS file import and filters, and persistence after SQLite restart');
   console.log('PASS: cover download is the only local data action; B30 exports only PNG, using the bound LXNS nickname or the unbound fallback');
   console.log('PASS: LXNS token binding, score sync and JSON import of all five chart difficulties, including ULT 15.0 with its release date');
+  console.log('PASS: song details card heights and badge widths match, with aligned rows and no overflow down to 320px');
   console.log('PASS: difficulty-specific level options, stale filter reset and current 15+ constants on desktop and mobile');
   console.log('PASS: constant-table cover and score modes use the expected columns, open song details, and preserve filters and focus on desktop and mobile');
   console.log('PASS: title defaults, level groups sorted by constant, per-difficulty progress, official previews and cover overlay on desktop and mobile');

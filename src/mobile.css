@@ -22,6 +22,4 @@
   .song-details-dialog { max-height: calc(100dvh - 20px); width: calc(100vw - 20px); }
   .song-details-close { width: 44px; height: 44px; top: 8px; right: 8px; }
   .song-details-heading { padding-top: 16px; }
-  .song-details-chart { flex-wrap: wrap; }
-  .song-details-score { font-size: 18px; }
 }

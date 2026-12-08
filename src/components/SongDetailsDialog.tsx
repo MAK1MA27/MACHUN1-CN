@@ -91,15 +91,18 @@ export function SongDetailsDialog({ chart, charts, scores, aliases, personalAlia
           const releaseDate = songChart ? getChartReleaseDate(songChart) : null;
           return (
             <li key={difficulty} className={`song-details-chart song-details-${difficulty.toLowerCase()}`}>
-              <span className="song-details-difficulty">{difficulty}</span>
-              {level && <span className="song-details-level" aria-label={`${difficulty} 等级 ${level}`}>Lv. {level}</span>}
-              <span className="song-details-constant" aria-label={`${difficulty} 定数`}>{songChart ? songChart.constant?.toFixed(1) ?? "—" : "/"}</span>
+              <span className="song-details-chart-summary">
+                <span className="song-details-difficulty">{difficulty}</span>
+                {level && <span className="song-details-level" aria-label={`${difficulty} 等级 ${level}`}>Lv. {level}</span>}
+                <span className="song-details-constant" aria-label={`${difficulty} 定数`}>{songChart ? songChart.constant?.toFixed(1) ?? "—" : "/"}</span>
+              </span>
               <span className="song-details-score" aria-label={`${difficulty} 成绩`}>
-                {record && <>{formatScore(record.score)}<ScoreBadges record={record} /></>}
+                {record && formatScore(record.score)}
               </span>
               {songChart && <span className="song-details-release-date">
                 上线日期 {releaseDate ? <time dateTime={releaseDate}>{releaseDate}</time> : "—"}
               </span>}
+              {record && <ScoreBadges record={record} />}
             </li>
           );
         })}
