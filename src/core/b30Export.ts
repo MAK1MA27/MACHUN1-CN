@@ -294,24 +294,24 @@ function titleLines(
   return lines.slice(0, maxLines);
 }
 
-function loadImage(url: string): Promise<HTMLImageElement | null> {
+function loadImage(url: string, timeoutMs = 15_000): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
+    const finish = (result: HTMLImageElement | null) => {
+      window.clearTimeout(timeout);
+      image.onload = null;
+      image.onerror = null;
+      resolve(result);
+    };
     const timeout = window.setTimeout(() => {
+      finish(null);
       image.src = "";
-      resolve(null);
-    }, 15_000);
+    }, timeoutMs);
     image.crossOrigin = "anonymous";
     image.decoding = "async";
-    image.onload = () => {
-      window.clearTimeout(timeout);
-      resolve(image);
-    };
-    image.onerror = () => {
-      window.clearTimeout(timeout);
-      resolve(null);
-    };
-    image.src = coverImageUrl(url);
+    image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null);
+    image.onerror = () => finish(null);
+    image.src = url;
   });
 }
 
@@ -324,7 +324,7 @@ async function loadCoverImages(urls: string[]): Promise<Map<string, HTMLImageEle
     while (cursor < uniqueUrls.length) {
       const url = uniqueUrls[cursor];
       cursor += 1;
-      images.set(url, await loadImage(url));
+      images.set(url, await loadImage(coverImageUrl(url)));
     }
   };
 
@@ -361,100 +361,55 @@ function drawCover(
   context.restore();
 }
 
-function drawBadgeStar(
-  context: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  outerR: number,
-  innerR: number,
-  fill: string,
-): void {
-  context.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const angle = (Math.PI / 4) * i - Math.PI / 2;
-    const radius = i % 2 === 0 ? outerR : innerR;
-    const px = cx + Math.cos(angle) * radius;
-    const py = cy + Math.sin(angle) * radius;
-    if (i === 0) context.moveTo(px, py);
-    else context.lineTo(px, py);
-  }
-  context.closePath();
-  context.fillStyle = fill;
-  context.fill();
+const RESULT_BADGE_URLS = import.meta.glob<string>("../assets/chunithm-badges/*.png", {
+  eager: true, query: "?url", import: "default",
+});
+
+function lampBadgeKey(slot: B30ExportSlot): string {
+  return slot.combo ? `combo-${slot.combo}` : slot.clear ? `clear-${slot.clear}` : "";
+}
+
+function gradeBadgeKey(grade: string): string {
+  return `rank-${grade.toLowerCase().replace("+", "plus")}`;
+}
+
+async function loadResultBadges(slots: readonly (B30ExportSlot | null)[]): Promise<Map<string, HTMLImageElement | null>> {
+  const keys = new Set(slots.flatMap(slot => slot ? [lampBadgeKey(slot), gradeBadgeKey(scoreGrade(slot.score))] : []));
+  const badges = new Map<string, HTMLImageElement | null>();
+  await Promise.all(Array.from(keys, async key => {
+    const url = RESULT_BADGE_URLS[`../assets/chunithm-badges/${key}.png`];
+    if (url) badges.set(key, await loadImage(url, 3_000));
+  }));
+  return badges;
 }
 
 function drawCardBadge(
   context: CanvasRenderingContext2D,
   label: string,
-  x: number,
-  y: number,
+  image: HTMLImageElement | null | undefined,
+  centerX: number,
+  centerY: number,
   width: number,
-  height: number,
-  color: string,
-  border: string,
-  background: string,
-  rainbow: false | "pastel" | "vibrant" = false,
-  sparkles = false,
 ): void {
-  roundedRect(context, x, y, width, height, 6);
-  if (rainbow) {
-    const shimmer = context.createLinearGradient(x, y, x + width, y + height);
-    const stops = rainbow === "vibrant"
-      ? ([[0, "#f472b6"], [0.25, "#fbbf24"], [0.5, "#34d399"], [0.75, "#38bdf8"], [1, "#a78bfa"]] as const)
-      : ([[0, "#fbcfe8"], [0.25, "#fef08a"], [0.5, "#bbf7d0"], [0.75, "#bae6fd"], [1, "#ddd6fe"]] as const);
-    for (const [offset, fill] of stops) {
-      shimmer.addColorStop(offset, fill);
-    }
-    context.fillStyle = shimmer;
-  } else context.fillStyle = background;
-  context.fill();
-  if (sparkles) {
-    context.save();
-    roundedRect(context, x, y, width, height, 6);
-    context.clip();
-    drawBadgeStar(context, x + 9, y + 6, 4.2, 1.3, "rgba(255, 255, 255, 0.92)");
-    drawBadgeStar(context, x + width - 9, y + 6, 4.2, 1.3, "rgba(255, 255, 255, 0.92)");
-    drawBadgeStar(context, x + 16, y + height - 5, 3, 1, "rgba(255, 255, 255, 0.78)");
-    drawBadgeStar(context, x + width - 16, y + height - 5, 3, 1, "rgba(255, 255, 255, 0.78)");
-    context.restore();
+  if (image) {
+    const scale = Math.min((width - 12) / image.naturalWidth, 33 / image.naturalHeight);
+    const imageWidth = image.naturalWidth * scale;
+    const imageHeight = image.naturalHeight * scale;
+    context.drawImage(image, centerX - imageWidth / 2, centerY - imageHeight / 2, imageWidth, imageHeight);
+    return;
   }
-  roundedRect(context, x, y, width, height, 6);
-  context.lineWidth = 1.25;
-  context.strokeStyle = border;
-  context.stroke();
-  let size = 14;
-  do {
-    context.font = `900 ${size}px "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif`;
-    if (context.measureText(label).width <= width - 12) break;
-    size--;
-  } while (size > 8);
-  context.fillStyle = color;
+  context.font = '900 14px "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif';
+  context.fillStyle = "#475569";
   context.textAlign = "center";
-  context.fillText(label, x + width / 2, y + (height + size * 0.72) / 2);
-}
-
-const CLEAR_BADGE_COLORS: Record<ClearStatus, { text: string; border: string; background: string }> = {
-  failed: { text: "#64748b", border: "#cbd5e1", background: "#f1f5f9" },
-  clear: { text: "#047857", border: "#86efac", background: "#ecfdf5" },
-  hard: { text: "#be123c", border: "#fda4af", background: "#fff1f2" },
-  brave: { text: "#6d28d9", border: "#c4b5fd", background: "#f5f3ff" },
-  absolute: { text: "#1d4ed8", border: "#93c5fd", background: "#eff6ff" },
-  catastrophy: { text: "#a16207", border: "#fcd34d", background: "#fefce8" },
-};
-
-function gradeBadgeStyle(score: number): { text: string; border: string; background: string; rainbow: false | "pastel" | "vibrant"; sparkles: boolean } {
-  if (score >= 1_010_000) return { text: "#0f172a", border: "#a78bfa", background: "#fbbf24", rainbow: "vibrant", sparkles: true };
-  if (score >= 1_009_000) return { text: "#0f172a", border: "#93c5fd", background: "#fbbf24", rainbow: "vibrant", sparkles: false };
-  if (score >= 1_007_500) return { text: "#1e293b", border: "#fde047", background: "#fef08a", rainbow: "pastel", sparkles: false };
-  if (score >= 1_000_000) return { text: "#0369a1", border: "#7dd3fc", background: "#e0f2fe", rainbow: false, sparkles: false };
-  if (score >= 975_000) return { text: "#6d28d9", border: "#d8b4fe", background: "#f3e8ff", rainbow: false, sparkles: false };
-  return { text: "#475569", border: "#cbd5e1", background: "#f1f5f9", rainbow: false, sparkles: false };
+  context.textBaseline = "middle";
+  context.fillText(label, centerX, centerY, width - 12);
 }
 
 function drawFilledCard(
   context: CanvasRenderingContext2D,
   slot: B30ExportSlot,
   image: HTMLImageElement | null | undefined,
+  badges: ReadonlyMap<string, HTMLImageElement | null>,
   x: number,
   y: number,
   width: number,
@@ -528,21 +483,14 @@ function drawFilledCard(
   context.textAlign = "right";
   context.fillText(`Rating: ${slot.rating.toFixed(4)}`, x + width - 12, y + 133);
 
-  const leftWidth = Math.floor((contentWidth - 8) * 0.62);
-  const badgeY = y + height - 31;
+  const badgeWidth = contentWidth / 2;
+  const badgeCenterY = y + height - 39 / 2;
+  context.fillStyle = "#e2e8f0";
+  context.fillRect(contentX + badgeWidth - 0.5, badgeCenterY - 11, 1, 22);
   const lampLabel = slot.combo ? COMBO_DESCRIPTIONS[slot.combo] : slot.clear ? CLEAR_LABELS[slot.clear] : "—";
-  const lampColor = slot.combo
-    ? slot.combo === "fc"
-      ? { text: "#047857", border: "#6ee7b7", background: "#ecfdf5" }
-      : { text: "#0f172a", border: slot.combo === "ajc" ? "#a78bfa" : "#93c5fd", background: "#fbbf24" }
-    : slot.clear ? CLEAR_BADGE_COLORS[slot.clear] : { text: "#64748b", border: "#cbd5e1", background: "#f1f5f9" };
-  drawCardBadge(context, lampLabel, contentX, badgeY, leftWidth, 23,
-    lampColor.text, lampColor.border, lampColor.background,
-    slot.combo === "aj" || slot.combo === "ajc" ? "vibrant" : false,
-    slot.combo === "ajc");
-  const gradeStyle = gradeBadgeStyle(slot.score);
-  drawCardBadge(context, scoreGrade(slot.score), contentX + leftWidth + 8, badgeY, contentWidth - leftWidth - 8, 23,
-    gradeStyle.text, gradeStyle.border, gradeStyle.background, gradeStyle.rainbow, gradeStyle.sparkles);
+  const grade = scoreGrade(slot.score);
+  drawCardBadge(context, lampLabel, badges.get(lampBadgeKey(slot)), contentX + badgeWidth / 2, badgeCenterY, badgeWidth);
+  drawCardBadge(context, grade, badges.get(gradeBadgeKey(grade)), contentX + badgeWidth * 1.5, badgeCenterY, badgeWidth);
   context.restore();
   roundedRect(context, x, y, width, height, 12);
   context.strokeStyle = "rgba(15, 23, 42, 0.14)";
@@ -631,7 +579,10 @@ export async function generateB30Png(data: B30ExportV3 | B30CandidatesExport | A
 
   const context = canvas.getContext("2d");
   if (!context) throw new Error("当前浏览器不支持 Canvas 图片导出");
-  const covers = await loadCoverImages(slots.flatMap((slot) => (slot?.coverUrl ? [slot.coverUrl] : [])));
+  const [covers, badges] = await Promise.all([
+    loadCoverImages(slots.flatMap(slot => (slot?.coverUrl ? [slot.coverUrl] : []))),
+    loadResultBadges(slots),
+  ]);
 
   const canvasBg = context.createLinearGradient(0, 0, width, height);
   canvasBg.addColorStop(0, "#f6f8ff");
@@ -711,7 +662,7 @@ export async function generateB30Png(data: B30ExportV3 | B30CandidatesExport | A
       ? b50OldTop + row * (cardHeight + rowGap)
       : b50NewTop + Math.floor((index - 30) / columns) * (cardHeight + rowGap)
       : headerHeight + row * (cardHeight + rowGap) + (index >= B30_SIZE ? candidateGap : 0);
-    if (slot) drawFilledCard(context, slot, covers.get(slot.coverUrl), x, y, cardWidth, cardHeight);
+    if (slot) drawFilledCard(context, slot, covers.get(slot.coverUrl), badges, x, y, cardWidth, cardHeight);
     else drawEmptyCard(context, isB50 && index >= 30 ? index - 30 + 1 : index + 1, x, y, cardWidth, cardHeight);
   });
 

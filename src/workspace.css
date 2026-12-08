@@ -1,18 +1,4 @@
-/* Workspace B30 export controls */
-.b30-section > .section-heading { align-items: flex-start; }
-.b30-section > .section-heading > div:first-child { min-height: 40px; align-items: center; white-space: nowrap; }
-.b30-heading-tools { flex: 1; min-width: 0; justify-content: flex-start; row-gap: 10px; }
-.b30-export-actions { gap: 8px; margin-inline-start: auto; }
-
 @media (max-width: 660px) {
-  .b30-heading-tools { align-items: stretch; }
-  .b30-export-actions {
-    margin-inline-start: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-  }
-  .b30-export-actions button { font-size: 0.75rem; line-height: 1.45; padding: 9px 8px; min-height: 44px; }
   .source-help-button { width: 40px; height: 40px; }
   .source-help-heading > button, .modal-actions button { min-height: 44px; }
   .toast { top: auto; bottom: calc(72px + env(safe-area-inset-bottom)); right: 12px; max-width: calc(100vw - 24px); }

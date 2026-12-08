@@ -5,7 +5,7 @@ import {
   useState,
 } from "react";
 import type { CatalogChart } from "./types";
-import { B30_SIZE, chartKey, getB30, getB30Summary, getB30Axis, type RankedScore } from "./core/b30";
+import { chartKey } from "./core/b30";
 import { CATALOG_DATE, CATALOG_DISPLAY_NAME, CATALOG_VERSION, catalog, catalogByKey } from "./core/catalog";
 import { createB30Export, createB30CandidatesExport, createAjB30Export, createB50Export, generateB30Png } from "./core/b30Export";
 import { createDownloadResource, type DownloadResource } from "./core/fileDelivery";
@@ -16,8 +16,8 @@ import { useCoverDownload } from "./components/useCoverDownload";
 import { useSourceSync } from "./components/SourceSyncControls";
 import { WorkspaceNavigation, workspacePanelId, type WorkspacePanel } from "./components/WorkspaceNavigation";
 import { WorkspaceSettings } from "./components/WorkspaceSettings";
+import { B30Section, type B30ImageMode } from "./components/B30Section";
 import { RecordsSection } from "./components/RecordsSection";
-import { ScoreBadges } from "./components/ScoreBadges";
 import { ConstantTableSection } from "./components/ConstantTableSection";
 import { TitleSection } from "./components/TitleSection";
 import { SongDetailsDialog } from "./components/SongDetailsDialog";
@@ -34,12 +34,6 @@ interface Notice {
   kind: NoticeKind;
   text: string;
 }
-
-const difficultyLabel: Record<RankedScore["difficulty"], string> = {
-  EXP: "EXPERT",
-  MAS: "MASTER",
-  ULT: "ULTIMA",
-};
 
 function sourceReportText(report: SourceImportReport): string {
   const changed = report.importedScores + report.updatedScores;
@@ -108,22 +102,8 @@ function App({ initial, initialNotice }: AppProps) {
       .filter((record) => catalogByKey.has(chartKey(record))),
     [localState.scores],
   );
-  const b30 = useMemo(() => getB30(records), [records]);
-  const summary = useMemo(() => getB30Summary(records), [records]);
-  const b30Analysis = useMemo(() => {
-    const axis = getB30Axis(b30);
-    const rating = Math.floor(summary.average * 100 + 1e-8) / 100;
-    const ratingPosition = ((rating - axis.min) / axis.span) * 100;
-    return {
-      scaleMax: axis.max,
-      scaleMin: axis.min,
-      scaleRating: rating,
-      ratingPosition,
-      showRatingGuide: ratingPosition >= 0 && ratingPosition <= 100,
-      scaleSpan: axis.span,
-    };
-  }, [b30, summary.average]);
-  const exportB30Image = async (mode: "b30" | "candidates" | "aj" | "b50" = "b30") => {
+  const b30 = useMemo(() => createB30Export(records, catalogByKey, CATALOG_VERSION), [records]);
+  const exportB30Image = async (mode: B30ImageMode) => {
     if (imageGeneration.current.running) return;
     imageGeneration.current.running = true;
     const version = ++imageGeneration.current.version;
@@ -137,7 +117,7 @@ function App({ initial, initialNotice }: AppProps) {
           ? createAjB30Export(records, catalogByKey, CATALOG_VERSION)
           : mode === "candidates"
             ? createB30CandidatesExport(records, catalogByKey, CATALOG_VERSION)
-            : createB30Export(records, catalogByKey, CATALOG_VERSION);
+            : { ...b30, exportedAt: new Date().toISOString() };
       if (mode === "aj" && data.summary.filled === 0) {
         setNotice({ kind: "warning", text: "暂无定数 13.0+ 的 AJ 或 AJC 成绩。" });
         return;
@@ -191,142 +171,64 @@ function App({ initial, initialNotice }: AppProps) {
 
   return (<CoverRevisionContext.Provider value={covers.revision}>
     <div className="app-shell">
-      <header className="site-header">
-        <div className="brand-block">
-          <h1>MACHUN<span>1</span></h1>
-          <div className="catalog-stamp" aria-label="曲库版本">
-            <span>{CATALOG_DISPLAY_NAME}</span>
-            <time dateTime={CATALOG_DATE}>{CATALOG_DATE.replaceAll("-", ".")}</time>
-            <span className="catalog-count">{catalog.length.toLocaleString("zh-CN")} 张</span>
+      <div className={activePanel === "b30" ? "workspace-b30-view" : undefined}>
+        <header className="site-header">
+          <div className="brand-block">
+            <h1>MACHUN<span>1</span></h1>
+            <div className="catalog-stamp" aria-label="曲库版本">
+              <span>{CATALOG_DISPLAY_NAME}</span>
+              <time dateTime={CATALOG_DATE}>{CATALOG_DATE.replaceAll("-", ".")}</time>
+              <span className="catalog-count">{catalog.length.toLocaleString("zh-CN")} 张</span>
+            </div>
           </div>
-        </div>
-        <div className="site-header-tools">
-          <WorkspaceNavigation activePanel={activePanel} onSelect={selectPanel} />
-          <div className="site-header-settings">
-            <WorkspaceSettings covers={covers} sourceSync={sourceSync} onOpenChange={setSettingsOpen}
-              onImportSource={file => { void handleSourceImport(file); }}
-              feedback={settingsOpen && notice && <p className={`settings-feedback ${notice.kind}`} role="status">{notice.text}</p>} />
+          <div className="site-header-tools">
+            <WorkspaceNavigation activePanel={activePanel} onSelect={selectPanel} />
+            <div className="site-header-settings">
+              <WorkspaceSettings covers={covers} sourceSync={sourceSync} onOpenChange={setSettingsOpen}
+                onImportSource={file => { void handleSourceImport(file); }}
+                feedback={settingsOpen && notice && <p className={`settings-feedback ${notice.kind}`} role="status">{notice.text}</p>} />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {workspace.error && (
-        <div className="status-banner error" role="alert">
-          <div>
-            <strong>数据库请求失败</strong>
-            <span>{workspace.error} 当前页面数据保留。</span>
-          </div>
-          <button type="button" onClick={() => { void workspace.reload(); }}>重新读取</button>
-        </div>
-      )}
-
-      {!settingsOpen && notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>}
-
-      <main className="workspace-main">
-        <section id={workspacePanelId("b30")} className="b30-section" aria-labelledby="b30-title" hidden={activePanel !== "b30"}>
-          <div className="section-heading">
+        {workspace.error && (
+          <div className="status-banner error" role="alert">
             <div>
-              <h2 id="b30-title">BEST 30</h2>
+              <strong>数据库请求失败</strong>
+              <span>{workspace.error} 当前页面数据保留。</span>
             </div>
-            <div className="b30-heading-tools">
-              <div className="b30-export-actions">
-                <button type="button" className="primary" onClick={() => exportB30Image()} disabled={imageExportDisabled}>
-                  {exportingImage ? "正在生成图片" : "导出 B30 图片"}
-                </button>
-                <button type="button" onClick={() => exportB30Image("candidates")} disabled={imageExportDisabled}>
-                  导出 B30 + 候选20 图片
-                </button>
-                <button type="button" onClick={() => exportB30Image("aj")} disabled={imageExportDisabled}
-                  title="统计定数 13.0+ 的 AJ / AJC 谱面，按单曲 Rating 取前 30">
-                  导出 AJ B30 图片
-                </button>
-                <button type="button" onClick={() => exportB30Image("b50")} disabled={imageExportDisabled}
-                  title="国服当前版本曲目取 NEW 20，旧版本曲目取 OLD 30，平均 Rating 固定除以 50">
-                  导出 B50 图片
-                </button>
-              </div>
-            </div>
+            <button type="button" onClick={() => { void workspace.reload(); }}>重新读取</button>
           </div>
-          <div className="b30-analysis" aria-label="B30 Rating 柱状分析">
-            <div className="b30-analysis-heading">
-              <div>
-                <span>RATING PROFILE</span>
-                <div className="b30-analysis-title">
-                  <h3>B30 柱状分析</h3>
-                  <div className="b30-analysis-rating"><span>Rating</span><strong>{summary.average.toFixed(4)}</strong></div>
-                </div>
-              </div>
-              <div className="difficulty-legend" aria-label="难度颜色图例">
-                <span className="exp"><i />EXPERT</span>
-                <span className="mas"><i />MASTER</span>
-                <span className="ult"><i />ULTIMA</span>
-              </div>
-            </div>
-            <div className="b30-chart-scroll">
-              <div className="b30-chart-plot">
-                <div className="b30-chart-scale" aria-hidden="true">
-                  <div className="b30-chart-scale-values">
-                    <span className="b30-scale-upper-label">{b30Analysis.scaleMax.toFixed(1)}</span>
-                    {b30Analysis.showRatingGuide && <span className="b30-scale-rating-label" style={{ bottom: `${b30Analysis.ratingPosition}%` }}>{b30Analysis.scaleRating.toFixed(2)}</span>}
-                    <span className="b30-scale-lower-label">{b30Analysis.scaleMin.toFixed(1)}</span>
-                  </div>
-                </div>
-                <div className="b30-bars" role="list" aria-label="按排名排列的 B30 单曲 Rating">
-                  <div className="b30-chart-guides" aria-hidden="true">
-                    <span className="b30-chart-upper-line" />
-                    {b30Analysis.showRatingGuide && <span className="b30-chart-rating-line" style={{ bottom: `${b30Analysis.ratingPosition}%` }} />}
-                  </div>
-                  {Array.from({ length: B30_SIZE }, (_, index) => {
-                    const record = b30[index];
-                    const barHeight = record
-                      ? ((record.rating - b30Analysis.scaleMin) / b30Analysis.scaleSpan) * 100
-                      : 0;
-                    return (
-                      <div
-                        className={`b30-bar-item ${record ? record.difficulty.toLowerCase() : "empty"}`}
-                        key={record ? `analysis-${chartKey(record)}` : `analysis-empty-${index}`}
-                        role="listitem"
-                        title={record ? `${record.title} · ${record.rating.toFixed(4)}` : `第 ${index + 1} 位为空`}
-                        aria-label={record
-                          ? `第 ${index + 1} 位，${record.title}，${difficultyLabel[record.difficulty]}，Rating ${record.rating.toFixed(4)}`
-                          : `第 ${index + 1} 位，空槽`}
-                      >
-                        <div className="b30-bar-track">
-                          {record ? (
-                            <div className="b30-bar-column" style={{ height: `${Math.min(barHeight, 100)}%` }}>
-                              <span className="b30-bar-tooltip">{record.rating.toFixed(4)}<small>{record.title}</small><ScoreBadges record={record} /></span>
-                            </div>
-                          ) : <div className="b30-bar-empty-mark" />}
-                        </div>
-                        <span className="b30-bar-rank">{String(index + 1).padStart(2, "0")}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        )}
 
-        <div id={workspacePanelId("records")} hidden={activePanel !== "records"}>
-          <RecordsSection
-            scores={localState.scores}
-            nicknameOverrides={localState.nicknameOverrides}
-            disabled={workspace.busy}
-            onEnterScore={(chart) => {
-              setScoreEntryError(null);
-              setScoreEntry({ chart, score: "" });
-            }}
-            onOpenSong={setSelectedSong}
-          />
-        </div>
-        <div id={workspacePanelId("constants")} hidden={activePanel !== "constants"}>
-          <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} active={activePanel === "constants"} />
-        </div>
-        <div id={workspacePanelId("titles")} hidden={activePanel !== "titles"}>
-          <TitleSection scores={localState.scores} onOpenSong={setSelectedSong} />
-        </div>
-      </main>
+        {!settingsOpen && notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>}
+
+        <main className="workspace-main">
+          <B30Section id={workspacePanelId("b30")} active={activePanel === "b30"} data={b30}
+            exporting={exportingImage} exportDisabled={imageExportDisabled}
+            onExport={mode => { void exportB30Image(mode); }}
+            onOpenSong={slot => { setSelectedSong(catalogByKey.get(chartKey(slot)) ?? null); }} />
+
+          <div id={workspacePanelId("records")} hidden={activePanel !== "records"}>
+            <RecordsSection
+              scores={localState.scores}
+              nicknameOverrides={localState.nicknameOverrides}
+              disabled={workspace.busy}
+              onEnterScore={(chart) => {
+                setScoreEntryError(null);
+                setScoreEntry({ chart, score: "" });
+              }}
+              onOpenSong={setSelectedSong}
+            />
+          </div>
+          <div id={workspacePanelId("constants")} hidden={activePanel !== "constants"}>
+            <ConstantTableSection scores={localState.scores} onOpenSong={setSelectedSong} active={activePanel === "constants"} />
+          </div>
+          <div id={workspacePanelId("titles")} hidden={activePanel !== "titles"}>
+            <TitleSection scores={localState.scores} onOpenSong={setSelectedSong} />
+          </div>
+        </main>
+      </div>
 
       <footer>
         <span>UNOFFICIAL FAN TOOL</span>

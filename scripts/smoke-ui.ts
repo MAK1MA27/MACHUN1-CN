@@ -13,12 +13,12 @@ import { SourceManager } from '../server/manager';
 import { LxnsProvider } from '../server/providers/lxns';
 import { WorkspaceRepository } from '../server/workspace';
 import type { WorkspaceResult, WorkspaceSnapshot } from '../src/accountTypes';
-import { chartKey } from '../src/core/b30';
+import { B30_SIZE, chartKey } from '../src/core/b30';
 import { CATALOG_GAME_VERSION } from '../src/core/catalog';
 import { catalogCoverFilename } from '../src/core/coverUrls';
 import { calculateRating, formatScore } from '../src/core/rating';
 import { STORAGE_KEY } from '../src/core/storage';
-import { DIFFICULTIES } from '../src/types';
+import { DIFFICULTIES, type CatalogChart } from '../src/types';
 
 const catalog = loadLocalCatalog();
 const chart = catalog.charts.find(item => item.id === '3' && item.difficulty === 'MAS');
@@ -188,6 +188,14 @@ async function closeSettings(settings: Locator) {
   await settings.waitFor({ state: 'hidden' });
 }
 
+async function openB30Exports(page: Page) {
+  const b30 = page.getByRole('region', { name: 'BEST 30', exact: true });
+  const actions = b30.locator('#b30-export-actions');
+  if (!(await actions.isVisible())) await b30.getByRole('button', { name: '导出图片', exact: true }).click();
+  await actions.waitFor();
+  return actions;
+}
+
 async function openWorkspace(page: Page, origin: string) {
   const unexpected: string[] = [];
   page.on('pageerror', error => unexpected.push(error.message));
@@ -233,12 +241,88 @@ async function openWorkspace(page: Page, origin: string) {
   assert.deepEqual((await toolbar.getByRole('button').allTextContents()).map(name => name.trim()), ['下载封面']);
   assert(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth));
   await closeSettings(settings);
-  const b30 = page.locator('.b30-section');
-  assert.deepEqual(await b30.getByRole('button', { name: /导出/ }).allTextContents(), [
+  const b30 = page.getByRole('region', { name: 'BEST 30', exact: true });
+  const exportActions = await openB30Exports(page);
+  assert.deepEqual(await exportActions.getByRole('button').allTextContents(), [
     '导出 B30 图片', '导出 B30 + 候选20 图片', '导出 AJ B30 图片', '导出 B50 图片',
   ]);
+  if (await b30.getByRole('button', { name: '导出图片', exact: true }).isVisible()) {
+    await page.keyboard.press('Escape');
+    await exportActions.waitFor({ state: 'hidden' });
+  }
   assert.equal(await b30.getByLabel('导出昵称', { exact: true }).count(), 0);
   return { unexpected };
+}
+
+async function verifyB30Preview(page: Page, origin: string, viewports: ReadonlyArray<readonly [number, number]>, difficultyVisible: boolean) {
+  const charts = catalog.charts.filter((chart): chart is CatalogChart & { constant: number } => chart.constant !== null && chart.constant >= 13
+    && ['EXP', 'MAS', 'ULT'].includes(chart.difficulty)).slice(0, B30_SIZE + 5);
+  const sample: WorkspaceSnapshot = {
+    state: { schemaVersion: 2, nicknameOverrides: {}, scores: Object.fromEntries(charts.map((chart, index) => {
+      const score = index % 4 === 0 ? 1_010_000 : 1_008_990 - index * 93;
+      return [chartKey(chart), {
+        id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant, score,
+        rating: calculateRating(score, chart.constant), source: 'lxns', updatedAt: '2026-10-05T00:00:00Z',
+        combo: index % 4 === 0 ? 'ajc' : 'fc',
+      }];
+    })) },
+    revision: 1, legacyMigrated: true, exportNickname: '',
+  };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/api/workspace') return route.fulfill({ json: sample });
+    if (url.pathname.startsWith('/api/covers/')) return route.fulfill({ contentType: 'image/png', body: coverPng });
+    return route.continue();
+  });
+  await page.goto(origin);
+  const preview = page.getByRole('list', { name: 'B30 分表预览', exact: true });
+  await preview.waitFor();
+  assert.equal(await preview.getByRole('button').count(), B30_SIZE);
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    const layout = await preview.evaluate(grid => {
+      const slots = Array.from(grid.children);
+      const viewportWidth = window.visualViewport?.width ?? document.documentElement.clientWidth;
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const nav = document.querySelector('.workspace-navigation-toggle')?.getBoundingClientRect();
+      return {
+        insideViewport: slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return box.left >= -1 && box.top >= -1 && box.right <= viewportWidth + 1 && box.bottom <= viewportHeight + 1;
+        }),
+        textFits: slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return Array.from(slot.querySelectorAll('.b30-preview-score, .b30-preview-rating')).every(metric => {
+            const text = document.createRange();
+            text.selectNodeContents(metric);
+            const rect = text.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= box.left - 1 && rect.top >= box.top - 1
+              && rect.right <= box.right + 1 && rect.bottom <= box.bottom + 1;
+          });
+        }),
+        navClear: !nav || !nav.width || slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return nav.left >= box.right || nav.right <= box.left || nav.top >= box.bottom || nav.bottom <= box.top;
+        }),
+        noScrollToView: window.scrollX === 0 && window.scrollY === 0
+          && grid.scrollWidth <= grid.clientWidth && grid.scrollHeight <= grid.clientHeight,
+      };
+    });
+    assert.deepEqual(layout, { insideViewport: true, textFits: true, navClear: true, noScrollToView: true }, `B30 preview at ${width}×${height}`);
+    assert.equal(await preview.locator('.b30-preview-difficulty:visible').count(), difficultyVisible ? B30_SIZE : 0,
+      `B30 difficulty labels at ${width}×${height}`);
+  }
+
+  const lastCard = preview.getByRole('button', { name: /^第 30 位，/ });
+  await lastCard.press('Enter');
+  const details = page.locator('.song-details-dialog');
+  await details.waitFor();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  await lastCard.and(page.locator(':focus')).waitFor();
+  await page.close();
 }
 
 async function workspace(page: Page): Promise<WorkspaceSnapshot> {
@@ -249,20 +333,31 @@ async function workspace(page: Page): Promise<WorkspaceSnapshot> {
 
 async function verifyImageNickname(page: Page, nickname: string) {
   await selectWorkspacePanel(page, 'b30');
+  const filledSlots = await page.getByRole('list', { name: 'B30 分表预览', exact: true }).getByRole('button').count();
   const canvas = await page.evaluateHandle(() => {
     const labels: string[] = [];
+    let badgeCount = 0;
     const prototype = CanvasRenderingContext2D.prototype;
     const fillText = prototype.fillText;
+    const drawImage = prototype.drawImage;
     prototype.fillText = new Proxy(fillText, {
       apply(target, context, args: Parameters<CanvasRenderingContext2D['fillText']>) {
         Reflect.apply(target, context, args);
         labels.push(args[0]);
       },
     });
-    return { labels, restore() { prototype.fillText = fillText; } };
+    prototype.drawImage = new Proxy(drawImage, {
+      apply(target, context, args) {
+        Reflect.apply(target, context, args);
+        const [image] = args;
+        if (image instanceof HTMLImageElement && image.naturalWidth === 64 && image.naturalHeight === 18) badgeCount++;
+      },
+    });
+    return { labels, badgeCount() { return badgeCount; }, restore() { prototype.fillText = fillText; prototype.drawImage = drawImage; } };
   });
   try {
-    await page.getByRole('button', { name: '导出 B30 图片', exact: true }).click();
+    const exports = await openB30Exports(page);
+    await exports.getByRole('button', { name: '导出 B30 图片', exact: true }).click();
     const preview = page.getByRole('dialog', { name: 'B30 图片预览', exact: true });
     await preview.waitFor();
     assert(await preview.getByRole('img').evaluate(async image => {
@@ -271,6 +366,8 @@ async function verifyImageNickname(page: Page, nickname: string) {
       return png.naturalWidth > 0;
     }));
     assert(await canvas.evaluate(({ labels }, name) => labels.includes(name), nickname), `expected B30 PNG to show ${nickname}`);
+    const badgeCount = await canvas.evaluate(audit => audit.badgeCount());
+    assert(badgeCount >= filledSlots && badgeCount <= filledSlots * 2, `unexpected result badge count for ${filledSlots} scores: ${badgeCount}`);
     await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click();
   } finally {
     await canvas.evaluate(({ restore }) => restore());
@@ -351,6 +448,7 @@ async function importNewSong(page: Page, settings: Locator) {
       data: newSong.scores.map((score, difficulty) => ({
         id: newSong.id, level_index: difficulty, score,
         ...(difficulty === 2 || difficulty === 4 ? { full_combo: 'alljustice' } : {}),
+        ...(difficulty === 1 ? { clear: 'catastrophy', full_chain: 'gold' } : {}),
       })),
     })) }),
   ]);
@@ -406,7 +504,62 @@ async function verifyNewSongDetails(page: Page) {
   assert.equal(await ult.locator('[data-label="定数"]').textContent(), newSong.ultConstant);
   await ult.getByRole('button', { name: `查看歌曲详情：${newSong.title}` }).click();
   const details = await verifyOpenSongDetails(page);
+  await verifySongDetailsCardLayout(page, details);
   await details.getByRole('button', { name: '关闭歌曲详情', exact: true }).click();
+}
+
+async function verifySongDetailsCardLayout(page: Page, details: Locator) {
+  assert.deepEqual(await details.locator('.song-details-adv .score-badge').allTextContents(),
+    ['S+', 'CATASTROPHY', '金 FCHAIN']);
+  const viewport = page.viewportSize();
+  assert(viewport);
+  const viewports = viewport.width < 600 ? [viewport, { width: 476, height: 736 }, { width: 320, height: 568 }] : [viewport];
+  try {
+    for (const size of viewports) {
+      if (size !== viewport) await page.setViewportSize(size);
+      await page.evaluate(async () => { await document.fonts.ready; });
+      const layout = await details.locator('.song-details-chart').evaluateAll(cards => cards.map(card => {
+        const bounds = card.getBoundingClientRect();
+        const summary = card.querySelector('.song-details-chart-summary')!.getBoundingClientRect();
+        const score = card.querySelector('.song-details-score')!.getBoundingClientRect();
+        const date = card.querySelector('.song-details-release-date')!.getBoundingClientRect();
+        const badges = Array.from(card.querySelectorAll('.score-badge'), badge => {
+          const box = badge.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(badge);
+          const text = range.getBoundingClientRect();
+          return { box, fits: date.right <= box.left + 1 && box.right <= bounds.right + 1
+            && text.left >= box.left - 1 && text.right <= box.right + 1 };
+        });
+        const firstBadge = badges[0].box;
+        return {
+          height: bounds.height,
+          fits: card.scrollWidth <= card.clientWidth + 1 && summary.right <= score.left + 1
+            && score.right <= bounds.right + 1 && badges.every(badge => badge.fits),
+          scoreAlignment: Math.abs(summary.top + summary.height / 2 - score.top - score.height / 2),
+          badgeAlignment: Math.abs(date.top + date.height / 2 - firstBadge.top - firstBadge.height / 2),
+          summaryOffset: summary.top - bounds.top,
+          dateOffset: date.top - bounds.top,
+          badgeWidths: badges.map(badge => badge.box.width),
+        };
+      }));
+      assert.equal(layout.length, DIFFICULTIES.length);
+      const [first] = layout;
+      const badgeWidths = layout.flatMap(card => card.badgeWidths);
+      assert(badgeWidths.every(width => Math.abs(width - badgeWidths[0]) < 1),
+        `song details badge widths differ at ${size.width}px`);
+      for (const card of layout) {
+        assert(card.fits, `song details contents overlap or overflow at ${size.width}px`);
+        assert(Math.abs(card.height - first.height) < 1
+          && Math.abs(card.summaryOffset - first.summaryOffset) < 1 && Math.abs(card.dateOffset - first.dateOffset) < 1,
+        `song details rows differ between cards at ${size.width}px`);
+        assert(card.scoreAlignment < 1 && card.badgeAlignment < 1,
+          `song details score or badge rows misalign at ${size.width}px`);
+      }
+    }
+  } finally {
+    if (viewports.length > 1) await page.setViewportSize(viewport);
+  }
 }
 
 async function verifyGroupedRecordsLevels(page: Page) {
@@ -605,6 +758,11 @@ try {
   assert.deepEqual(cleanStart.unexpected, []);
   await clean.close();
 
+  const previewDesktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await verifyB30Preview(previewDesktop, running.origin, [[1440, 900], [1366, 768], [1280, 720], [859, 736], [768, 600]], true);
+  const previewPhone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await verifyB30Preview(previewPhone, running.origin, [[430, 932], [390, 844], [386, 736], [360, 640], [320, 568], [320, 480], [844, 390], [568, 320]], false);
+
   const desktop = await browser.newContext({ baseURL: running.origin, viewport: { width: 1440, height: 900 } });
   await desktop.addInitScript(({ storageKey, snapshot }) => localStorage.setItem(storageKey, JSON.stringify(snapshot)), { storageKey: STORAGE_KEY, snapshot: legacy });
   const page = await desktop.newPage();
@@ -698,11 +856,13 @@ try {
   await verifyTitleProgress(phone);
   assert.deepEqual((await workspace(phone)).state.nicknameOverrides, legacy.nicknameOverrides);
   assert.deepEqual(mobile.unexpected, []);
+  console.log('PASS: all 30 B30 preview cards, scores and Ratings fit in the viewport on desktop and phone without scrolling, including landscape');
   console.log('PASS: desktop header keeps navigation and settings aligned, with four columns when space permits and a two-by-two grid when narrow; mobile navigation stays fixed with a two-by-two grid');
   console.log('PASS: desktop and floating mobile navigation switch one panel at a time, preserve filters and generated results, and keep downloads and syncing in Settings');
   console.log('PASS: desktop and mobile, legacy migration, score entry, BAS file import and filters, and persistence after SQLite restart');
   console.log('PASS: cover download is the only local data action; B30 exports only PNG, using the bound LXNS nickname or the unbound fallback');
   console.log('PASS: LXNS token binding, score sync and JSON import of all five chart difficulties, including ULT 15.0 with its release date');
+  console.log('PASS: song details card heights and badge widths match, with aligned rows and no overflow down to 320px');
   console.log('PASS: difficulty-specific level options, stale filter reset and current 15+ constants on desktop and mobile');
   console.log('PASS: constant-table cover and score modes use the expected columns, open song details, and preserve filters and focus on desktop and mobile');
   console.log('PASS: title defaults, level groups sorted by constant, per-difficulty progress, official previews and cover overlay on desktop and mobile');
