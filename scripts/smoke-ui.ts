@@ -254,7 +254,7 @@ async function openWorkspace(page: Page, origin: string) {
   return { unexpected };
 }
 
-async function verifyB30Preview(page: Page, origin: string, viewports: ReadonlyArray<readonly [number, number]>) {
+async function verifyB30Preview(page: Page, origin: string, viewports: ReadonlyArray<readonly [number, number]>, difficultyVisible: boolean) {
   const charts = catalog.charts.filter((chart): chart is CatalogChart & { constant: number } => chart.constant !== null && chart.constant >= 13
     && ['EXP', 'MAS', 'ULT'].includes(chart.difficulty)).slice(0, B30_SIZE + 5);
   const sample: WorkspaceSnapshot = {
@@ -311,6 +311,8 @@ async function verifyB30Preview(page: Page, origin: string, viewports: ReadonlyA
       };
     });
     assert.deepEqual(layout, { insideViewport: true, textFits: true, navClear: true, noScrollToView: true }, `B30 preview at ${width}×${height}`);
+    assert.equal(await preview.locator('.b30-preview-difficulty:visible').count(), difficultyVisible ? B30_SIZE : 0,
+      `B30 difficulty labels at ${width}×${height}`);
   }
 
   const lastCard = preview.getByRole('button', { name: /^第 30 位，/ });
@@ -701,9 +703,9 @@ try {
   await clean.close();
 
   const previewDesktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await verifyB30Preview(previewDesktop, running.origin, [[1440, 900], [1366, 768], [1280, 720], [859, 736], [768, 600]]);
+  await verifyB30Preview(previewDesktop, running.origin, [[1440, 900], [1366, 768], [1280, 720], [859, 736], [768, 600]], true);
   const previewPhone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await verifyB30Preview(previewPhone, running.origin, [[430, 932], [390, 844], [360, 640], [320, 568], [320, 480], [844, 390], [568, 320]]);
+  await verifyB30Preview(previewPhone, running.origin, [[430, 932], [390, 844], [386, 736], [360, 640], [320, 568], [320, 480], [844, 390], [568, 320]], false);
 
   const desktop = await browser.newContext({ baseURL: running.origin, viewport: { width: 1440, height: 900 } });
   await desktop.addInitScript(({ storageKey, snapshot }) => localStorage.setItem(storageKey, JSON.stringify(snapshot)), { storageKey: STORAGE_KEY, snapshot: legacy });

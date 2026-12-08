@@ -268,19 +268,7 @@
   .b30-preview-cover { block-size: 100%; min-block-size: 0; aspect-ratio: auto; }
   .b30-preview-cover.cover-image img { object-fit: contain; }
   .b30-preview-title,
-  .b30-preview-achievement,
-  .b30-preview-constant { display: none; }
-  .b30-preview-meta {
-    position: absolute;
-    z-index: 2;
-    inset: 3px 3px auto auto;
-    padding: 1px 2px;
-    border-radius: 3px;
-    background: rgba(15, 23, 42, 0.87);
-    font-size: clamp(0.43rem, 13cqi, 0.56rem);
-    line-height: 1.15;
-  }
-  .b30-preview-difficulty { color: #ffffff; }
+  .b30-preview-meta { display: none; }
   .b30-preview-metrics { flex-direction: column; flex-wrap: nowrap; align-items: center; }
   .b30-preview-score { font-family: var(--font-sans); font-size: clamp(0.5rem, 17cqi, 0.75rem); }
   .b30-preview-rating { font-size: clamp(0.5rem, 15cqi, 0.68rem); }

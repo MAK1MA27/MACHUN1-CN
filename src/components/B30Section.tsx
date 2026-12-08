@@ -104,7 +104,7 @@ export function B30Section({ id, active, data, exporting, exportDisabled, onExpo
             <span className="b30-preview-info">
               <span className="b30-preview-title">{slot.title}</span>
               <span className="b30-preview-meta">
-                <span className="b30-preview-difficulty">{slot.difficulty}<span className="b30-preview-constant"> {slot.constant.toFixed(1)}</span></span>
+                <span className="b30-preview-difficulty">{chartLabel}</span>
                 <span className="b30-preview-achievement">{achievement}</span>
               </span>
               <span className="b30-preview-metrics">
