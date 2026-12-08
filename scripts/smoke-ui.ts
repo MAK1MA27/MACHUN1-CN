@@ -331,17 +331,27 @@ async function workspace(page: Page): Promise<WorkspaceSnapshot> {
 
 async function verifyImageNickname(page: Page, nickname: string) {
   await selectWorkspacePanel(page, 'b30');
+  const filledSlots = await page.getByRole('list', { name: 'B30 分表预览', exact: true }).getByRole('button').count();
   const canvas = await page.evaluateHandle(() => {
     const labels: string[] = [];
+    let badgeCount = 0;
     const prototype = CanvasRenderingContext2D.prototype;
     const fillText = prototype.fillText;
+    const drawImage = prototype.drawImage;
     prototype.fillText = new Proxy(fillText, {
       apply(target, context, args: Parameters<CanvasRenderingContext2D['fillText']>) {
         Reflect.apply(target, context, args);
         labels.push(args[0]);
       },
     });
-    return { labels, restore() { prototype.fillText = fillText; } };
+    prototype.drawImage = new Proxy(drawImage, {
+      apply(target, context, args) {
+        Reflect.apply(target, context, args);
+        const [image] = args;
+        if (image instanceof HTMLImageElement && image.naturalWidth === 64 && image.naturalHeight === 18) badgeCount++;
+      },
+    });
+    return { labels, badgeCount() { return badgeCount; }, restore() { prototype.fillText = fillText; prototype.drawImage = drawImage; } };
   });
   try {
     const exports = await openB30Exports(page);
@@ -354,6 +364,8 @@ async function verifyImageNickname(page: Page, nickname: string) {
       return png.naturalWidth > 0;
     }));
     assert(await canvas.evaluate(({ labels }, name) => labels.includes(name), nickname), `expected B30 PNG to show ${nickname}`);
+    const badgeCount = await canvas.evaluate(audit => audit.badgeCount());
+    assert(badgeCount >= filledSlots && badgeCount <= filledSlots * 2, `unexpected result badge count for ${filledSlots} scores: ${badgeCount}`);
     await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click();
   } finally {
     await canvas.evaluate(({ restore }) => restore());
