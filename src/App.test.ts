@@ -33,9 +33,9 @@ describe("workspace layout", () => {
 });
 
 describe("workspace B30 display", () => {
-  it.each([0, 35])("keeps analysis and exports without an inline card preview for %i records", (count) => {
+  it.each([0, 12, 35])("renders the ordered 30-slot preview and image exports for %i records", (count) => {
     const eligible = catalog.filter((chart): chart is CatalogChart & { constant: number } =>
-      chart.constant !== null && chart.constant >= 13);
+      chart.constant !== null && chart.constant >= 13 && ["EXP", "MAS", "ULT"].includes(chart.difficulty));
     const records = eligible.slice(0, count).map((chart, index) => {
       const score = 1_000_000 + index * 123;
       return {
@@ -48,16 +48,19 @@ describe("workspace B30 display", () => {
       revision: 0, legacyMigrated: true, exportNickname: "",
     };
     const html = renderToStaticMarkup(createElement(App, { initial }));
-    const expectedRating = (records.map(record => record.rating).sort((a, b) => b - a).slice(0, 30)
-      .reduce((sum, rating) => sum + rating, 0) / 30).toFixed(4);
+    const expectedRatings = records.map(record => record.rating).sort((a, b) => b - a).slice(0, 30);
+    const expectedRating = (expectedRatings.reduce((sum, rating) => sum + rating, 0) / 30).toFixed(4);
+    const preview = html.match(/<ol class="b30-preview"[^>]*>([\s\S]*?)<\/ol>/)?.[1] ?? "";
 
-    expect(html).not.toContain("b30-preview-toggle");
-    expect(html).not.toContain("b30-image-preview");
-    expect(html).not.toContain("b30-grid");
-    expect(html).not.toContain("展开 B30 图片");
-    expect(html).toContain('aria-label="B30 Rating 柱状分析"');
+    expect(html).not.toContain("柱状分析");
+    expect(html).toContain('aria-label="B30 分表预览"');
     expect(html).toContain(`<span>Rating</span><strong>${expectedRating}</strong>`);
-    expect(html.match(/class="b30-bar-item /g)).toHaveLength(30);
+    expect([...preview.matchAll(/data-rank="(\d+)"/g)].map(match => Number(match[1])))
+      .toEqual(Array.from({ length: 30 }, (_, index) => index + 1));
+    expect([...preview.matchAll(/class="b30-preview-rating">([^<]+)/g)].map(match => match[1]))
+      .toEqual(expectedRatings.map(rating => rating.toFixed(4)));
+    expect([...preview.matchAll(/，空位"\s*>/g)]).toHaveLength(30 - expectedRatings.length);
+    expect([...preview.matchAll(/aria-haspopup="dialog"/g)]).toHaveLength(expectedRatings.length);
     expect(html).not.toContain("导出昵称");
     expect(html).not.toContain("导出 B30 JSON");
     expect(html).not.toContain("导出 B30 + 候选20 JSON");

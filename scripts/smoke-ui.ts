@@ -13,12 +13,12 @@ import { SourceManager } from '../server/manager';
 import { LxnsProvider } from '../server/providers/lxns';
 import { WorkspaceRepository } from '../server/workspace';
 import type { WorkspaceResult, WorkspaceSnapshot } from '../src/accountTypes';
-import { chartKey } from '../src/core/b30';
+import { B30_SIZE, chartKey } from '../src/core/b30';
 import { CATALOG_GAME_VERSION } from '../src/core/catalog';
 import { catalogCoverFilename } from '../src/core/coverUrls';
 import { calculateRating, formatScore } from '../src/core/rating';
 import { STORAGE_KEY } from '../src/core/storage';
-import { DIFFICULTIES } from '../src/types';
+import { DIFFICULTIES, type CatalogChart } from '../src/types';
 
 const catalog = loadLocalCatalog();
 const chart = catalog.charts.find(item => item.id === '3' && item.difficulty === 'MAS');
@@ -188,6 +188,14 @@ async function closeSettings(settings: Locator) {
   await settings.waitFor({ state: 'hidden' });
 }
 
+async function openB30Exports(page: Page) {
+  const b30 = page.getByRole('region', { name: 'BEST 30', exact: true });
+  const actions = b30.locator('#b30-export-actions');
+  if (!(await actions.isVisible())) await b30.getByRole('button', { name: '导出图片', exact: true }).click();
+  await actions.waitFor();
+  return actions;
+}
+
 async function openWorkspace(page: Page, origin: string) {
   const unexpected: string[] = [];
   page.on('pageerror', error => unexpected.push(error.message));
@@ -233,12 +241,86 @@ async function openWorkspace(page: Page, origin: string) {
   assert.deepEqual((await toolbar.getByRole('button').allTextContents()).map(name => name.trim()), ['下载封面']);
   assert(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth));
   await closeSettings(settings);
-  const b30 = page.locator('.b30-section');
-  assert.deepEqual(await b30.getByRole('button', { name: /导出/ }).allTextContents(), [
+  const b30 = page.getByRole('region', { name: 'BEST 30', exact: true });
+  const exportActions = await openB30Exports(page);
+  assert.deepEqual(await exportActions.getByRole('button').allTextContents(), [
     '导出 B30 图片', '导出 B30 + 候选20 图片', '导出 AJ B30 图片', '导出 B50 图片',
   ]);
+  if (await b30.getByRole('button', { name: '导出图片', exact: true }).isVisible()) {
+    await page.keyboard.press('Escape');
+    await exportActions.waitFor({ state: 'hidden' });
+  }
   assert.equal(await b30.getByLabel('导出昵称', { exact: true }).count(), 0);
   return { unexpected };
+}
+
+async function verifyB30Preview(page: Page, origin: string, viewports: ReadonlyArray<readonly [number, number]>) {
+  const charts = catalog.charts.filter((chart): chart is CatalogChart & { constant: number } => chart.constant !== null && chart.constant >= 13
+    && ['EXP', 'MAS', 'ULT'].includes(chart.difficulty)).slice(0, B30_SIZE + 5);
+  const sample: WorkspaceSnapshot = {
+    state: { schemaVersion: 2, nicknameOverrides: {}, scores: Object.fromEntries(charts.map((chart, index) => {
+      const score = index % 4 === 0 ? 1_010_000 : 1_008_990 - index * 93;
+      return [chartKey(chart), {
+        id: chart.id, title: chart.title, difficulty: chart.difficulty, constant: chart.constant, score,
+        rating: calculateRating(score, chart.constant), source: 'lxns', updatedAt: '2026-10-05T00:00:00Z',
+        combo: index % 4 === 0 ? 'ajc' : 'fc',
+      }];
+    })) },
+    revision: 1, legacyMigrated: true, exportNickname: '',
+  };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/api/workspace') return route.fulfill({ json: sample });
+    if (url.pathname.startsWith('/api/covers/')) return route.fulfill({ contentType: 'image/png', body: coverPng });
+    return route.continue();
+  });
+  await page.goto(origin);
+  const preview = page.getByRole('list', { name: 'B30 分表预览', exact: true });
+  await preview.waitFor();
+  assert.equal(await preview.getByRole('button').count(), B30_SIZE);
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    const layout = await preview.evaluate(grid => {
+      const slots = Array.from(grid.children);
+      const viewportWidth = window.visualViewport?.width ?? document.documentElement.clientWidth;
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const nav = document.querySelector('.workspace-navigation-toggle')?.getBoundingClientRect();
+      return {
+        insideViewport: slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return box.left >= -1 && box.top >= -1 && box.right <= viewportWidth + 1 && box.bottom <= viewportHeight + 1;
+        }),
+        textFits: slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return Array.from(slot.querySelectorAll('.b30-preview-score, .b30-preview-rating')).every(metric => {
+            const text = document.createRange();
+            text.selectNodeContents(metric);
+            const rect = text.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= box.left - 1 && rect.top >= box.top - 1
+              && rect.right <= box.right + 1 && rect.bottom <= box.bottom + 1;
+          });
+        }),
+        navClear: !nav || !nav.width || slots.every(slot => {
+          const box = slot.getBoundingClientRect();
+          return nav.left >= box.right || nav.right <= box.left || nav.top >= box.bottom || nav.bottom <= box.top;
+        }),
+        noScrollToView: window.scrollX === 0 && window.scrollY === 0
+          && grid.scrollWidth <= grid.clientWidth && grid.scrollHeight <= grid.clientHeight,
+      };
+    });
+    assert.deepEqual(layout, { insideViewport: true, textFits: true, navClear: true, noScrollToView: true }, `B30 preview at ${width}×${height}`);
+  }
+
+  const lastCard = preview.getByRole('button', { name: /^第 30 位，/ });
+  await lastCard.press('Enter');
+  const details = page.locator('.song-details-dialog');
+  await details.waitFor();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  await lastCard.and(page.locator(':focus')).waitFor();
+  await page.close();
 }
 
 async function workspace(page: Page): Promise<WorkspaceSnapshot> {
@@ -262,7 +344,8 @@ async function verifyImageNickname(page: Page, nickname: string) {
     return { labels, restore() { prototype.fillText = fillText; } };
   });
   try {
-    await page.getByRole('button', { name: '导出 B30 图片', exact: true }).click();
+    const exports = await openB30Exports(page);
+    await exports.getByRole('button', { name: '导出 B30 图片', exact: true }).click();
     const preview = page.getByRole('dialog', { name: 'B30 图片预览', exact: true });
     await preview.waitFor();
     assert(await preview.getByRole('img').evaluate(async image => {
@@ -605,6 +688,11 @@ try {
   assert.deepEqual(cleanStart.unexpected, []);
   await clean.close();
 
+  const previewDesktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await verifyB30Preview(previewDesktop, running.origin, [[1440, 900], [1366, 768], [1280, 720], [859, 736], [768, 600]]);
+  const previewPhone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await verifyB30Preview(previewPhone, running.origin, [[430, 932], [390, 844], [360, 640], [320, 568], [320, 480], [844, 390], [568, 320]]);
+
   const desktop = await browser.newContext({ baseURL: running.origin, viewport: { width: 1440, height: 900 } });
   await desktop.addInitScript(({ storageKey, snapshot }) => localStorage.setItem(storageKey, JSON.stringify(snapshot)), { storageKey: STORAGE_KEY, snapshot: legacy });
   const page = await desktop.newPage();
@@ -698,6 +786,7 @@ try {
   await verifyTitleProgress(phone);
   assert.deepEqual((await workspace(phone)).state.nicknameOverrides, legacy.nicknameOverrides);
   assert.deepEqual(mobile.unexpected, []);
+  console.log('PASS: all 30 B30 preview cards, scores and Ratings fit in the viewport on desktop and phone without scrolling, including landscape');
   console.log('PASS: desktop header keeps navigation and settings aligned, with four columns when space permits and a two-by-two grid when narrow; mobile navigation stays fixed with a two-by-two grid');
   console.log('PASS: desktop and floating mobile navigation switch one panel at a time, preserve filters and generated results, and keep downloads and syncing in Settings');
   console.log('PASS: desktop and mobile, legacy migration, score entry, BAS file import and filters, and persistence after SQLite restart');
