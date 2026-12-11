@@ -1,5 +1,10 @@
 # MACHUN1-CN
 
+> [!IMPORTANT]
+> 国服版已并入统一版 MACHUN1。后续更新和下载请前往[统一版仓库](https://github.com/MAK1MAAaa/MACHUN1)和[统一版 Releases](https://github.com/MAK1MAAaa/MACHUN1/releases)。
+>
+> 旧国服版 `v1.1.1` 与统一版 `v1.0.0` 使用各自的版本号。旧版 IPA 仍可从[历史 Releases](https://github.com/MAK1MA27/MACHUN1-CN/releases)下载。
+
 MACHUN1-CN 是中二节奏国服落雪成绩工作台，支持本机网页与 iPhone。可以通过落雪 Token 同步或导入 CSV、JSON，并使用 B30/B50 分析、定数表、版本称号进度和图片导出。
 
 内置曲库来自 **2026-12-06** 获取的《中二节奏 2027》落雪国服快照，包含 **1,414 首曲目、5,738 张常规谱面**。BAS、ADV、EXP、MAS 各 1,414 张，ULT 82 张，所有收录谱面均有定数。[曲库快照与来源](src/data/catalog-sources.json)
@@ -54,7 +59,7 @@ SQLite 数据库位于 `.machun.local/`。已有数据库会在启动时自动�
 
 iPhone 版支持 iOS 17 及以上。页面沿用移动网页版，成绩和封面保存在应用沙箱内，落雪 Token 存在 Keychain。
 
-GitHub Release 提供未签名 IPA。下载后需要自行签名，再安装到设备。[下载最新版 IPA](https://github.com/MAK1MA27/MACHUN1-CN/releases/latest/download/MACHUN1-CN-unsigned.ipa) · [发布记录](https://github.com/MAK1MA27/MACHUN1-CN/releases) · [IPA 构建与签名](docs/local.md#ios-build)
+旧国服版的 IPA 未签名，下载后需要自行签名，再安装到设备。[下载旧国服版 IPA](https://github.com/MAK1MA27/MACHUN1-CN/releases/latest/download/MACHUN1-CN-unsigned.ipa) · [IPA 构建与签名](docs/local.md#ios-build)
 
 ## 开发
 
